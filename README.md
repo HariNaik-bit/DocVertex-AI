@@ -4,6 +4,20 @@
 
 Upload eligible PDFs, search for relevant passages, and open the exact cited page. Private search works without sending document content to Gemini.
 
+## Workspace tour
+
+![AskMyDocs landing page in dark mode](docs/screenshots/workspace-1440-dark-landing.png)
+
+Search by meaning, select an excerpt, then use **Matched pages** to move between results or **All pages** to read the surrounding context.
+
+![A search for rainwater with two matching passages and a PDF preview](docs/screenshots/workspace-1440-light-reader.png)
+
+| Chat with sources | Mobile dashboard |
+| --- | --- |
+| ![A saved conversation with a citation and Gemini opt-in unchecked](docs/screenshots/workspace-1440-dark-chat.png) | <img src="docs/screenshots/workspace-390-light-dashboard.png" width="200" alt="Recent PDFs and conversations on a phone"> |
+
+These screenshots show the deployed interface. The private views use synthetic browser responses, a sample reader profile and an illustrated example page. No user documents or account data appear here.
+
 ## Features
 
 The compact **Privacy & usage** notice and footer link open the full policy. Registration, PDF upload and Gemini opt-in show their disclosures directly where consent is requested.

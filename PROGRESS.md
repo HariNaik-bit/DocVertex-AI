@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-15 · Futuristic AI Document Workspace
+
+- Released frontend [e6cc287](https://github.com/HariNaik-bit/AskMyDocs/commit/e6cc287358dd3a1dd94a3a91c21591dc798cb54d) from the verified 1f3ecef baseline to [AskMyDocs Production](https://askmydocs-production.vercel.app). Only six frontend source files changed in the deployment manifest. The existing backend, pinned runtime assets and free-tier configuration were unchanged.
+- All 27 frontend tests passed across 11 files. The Production build used VITE_DIRECT_SUPABASE_UPLOADS=1. The deployed JS and CSS filenames matched that build.
+- Verified the landing page, login, registration, dashboard, documents, chat, settings and PDF reader at 1440 and 390 pixels in both themes. The 32 browser checks used the live site and real release policy. Private views used synthetic responses in the browser. Reader checks covered resizing on desktop and both page navigation modes.
+- Health and readiness returned HTTP 200. The restricted release policy was active. Signed-out access to the dashboard, documents, conversations and profile APIs returned HTTP 401. The signed-out dashboard route showed sign-in. No live account, upload or Gemini generation was used.
+
 - Phase 1 verified. Inspected the workspace, set up a workspace-local Python 3.12.10 virtual environment, installed dependencies, and built the FastAPI and React foundations. The backend health/OpenAPI smoke test passed. The frontend smoke test and Vite production build passed.
 - Phase 2 implemented and locally verified. Batch PDF intake, real MiniLM embeddings, FAISS retrieval, evidence validation, page previews and the chat workspace work through their normal entry points. The backend passed 16 tests with 94% statement coverage, and the frontend passed 4 tests and built successfully.
 - Phase 2 live verification passed with `gemini-3.5-flash-lite` after upstream errors with `gemini-3.8-flash`. Three synthetic answers and their exact PDF, page, and quote references were verified. The unrelated question returned the exact fallback.
