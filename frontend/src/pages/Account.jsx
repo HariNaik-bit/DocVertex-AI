@@ -1,4 +1,5 @@
-import { Eye, EyeOff, Files, ScanText, FileSearch, Quote } from 'lucide-react'
+import { DocumentArt } from '../components/DocumentArt'
+import { Eye, EyeOff, Sparkles, ArrowRight, ScanText, FileSearch, Quote } from 'lucide-react'
 import { useState } from 'react'
 import { Declarations, declarationsPayload, useRelease } from '../ReleaseAccess'
 import { authRequest, changePassword, login, logout, request } from '../services/api'
@@ -15,16 +16,17 @@ export function Link({ to, navigate, children, ...props }) {
 export function Landing({ navigate, user }) {
   return <main className="public-page">
     <section className="landing-intro">
-      <span className="hero-icon"><Files size={32} /></span>
-      <h1>Find the answer in your PDFs</h1>
+      <div className="eyebrow"><Sparkles size={18} /> AI document workspace</div>
+      <h1>Find answers.<br /><span>See the source.</span></h1>
       <p>Upload your documents, ask questions in plain language, and open the exact page that supports an answer.</p>
       <div className="actions">
         {user ? <Link to="/dashboard" navigate={navigate} className="button primary">Open dashboard</Link> : <>
-          <Link to="/register" navigate={navigate} className="button primary">Create account</Link>
+          <Link to="/register" navigate={navigate} className="button primary">Create account <ArrowRight size={18} /></Link>
           <Link to="/login" navigate={navigate} className="button secondary">Sign in</Link>
         </>}
       </div>
     </section>
+    <DocumentArt />
     <section className="landing-steps" aria-label="How it works">
       <article className="panel"><ScanText size={22} /><h2>Upload PDFs</h2><p>AskMyDocs reads each page and indexes the text in your private library.</p></article>
       <article className="panel"><FileSearch size={22} /><h2>Ask or search</h2><p>Search by meaning or ask Gemini to answer using retrieved excerpts.</p></article>
@@ -70,9 +72,14 @@ export function AuthForm({ register, navigate, protectedRoute }) {
       setBusy(false)
     }
   }
-  return <main className="account-page">
+  return <main className="account-page auth-layout">
+    <section className="visual">
+      <DocumentArt secure={register} />
+      <h2>{register ? 'Your private PDF workspace.' : 'Every citation leads to a page.'}</h2>
+    </section>
     <form className="panel account-card" onSubmit={submit}>
       <h1>{register ? 'Create an account' : 'Sign in'}</h1>
+      {!register && !protectedRoute && <p className="muted">Continue to your documents and conversations.</p>}
       {protectedRoute && <p className="muted">Sign in to open your workspace.</p>}
       {register && <label className="field">Full name<input name="full_name" required minLength={2} maxLength={120} autoComplete="name" /></label>}
       <label className="field">Email address<input name="email" type="email" required maxLength={254} autoComplete="email" /></label>
@@ -83,7 +90,7 @@ export function AuthForm({ register, navigate, protectedRoute }) {
       </>}
       {register && restricted && <Declarations />}
       {error && <p className="inline-error" role="alert">{error}</p>}
-      <button type="submit" className="button primary" disabled={busy}>{busy ? 'Please waitÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦' : register ? 'Create account' : 'Sign in'}</button>
+      <button type="submit" className="button primary" disabled={busy}>{busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}</button>
       <Link to={register ? '/login' : '/register'} navigate={navigate}>{register ? 'Already have an account? Sign in' : 'Create an account'}</Link>
     </form>
   </main>
