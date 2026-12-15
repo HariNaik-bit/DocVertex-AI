@@ -1,77 +1,283 @@
-import { ChevronLeft, ChevronRight, FileSearch, Quote, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ChevronLeft, ChevronRight, FileSearch, Maximize2, Minus, PanelLeft, Plus, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { requestBlob } from '../services/api'
+import CitationList, { citationText } from './CitationList'
 
-export default function EvidencePanel({ citations, preview, selectPreview, documents, protectedPreview = false }) {
-  const [failedImage, setFailedImage] = useState('')
-  const [loaded, setLoaded] = useState(null)
-  const imageUrl = preview ? `/api/documents/${preview.document_id}/pages/${preview.page}` : ''
-  const document = documents.find(doc => doc.id === preview?.document_id)
+const CACHE_SIZE = 8
 
+function clipExcerpt(source) {
+  const excerpt = source?.excerpt ? citationText(source.excerpt).text.trim() : ''
+  return excerpt.length <= 3000 ? excerpt : ''
+}
+
+function usePageImage(path, excerpt, authenticated, cache) {
+  const key = JSON.stringify([path, excerpt])
+  const [result, setResult] = useState(null)
   useEffect(() => {
-    if (!imageUrl || !protectedPreview) return
+    if (!path || !authenticated) return
     const controller = new AbortController()
-    let objectUrl
-    requestBlob(imageUrl, controller.signal).then(blob => {
-      if (!controller.signal.aborted) {
-        objectUrl = URL.createObjectURL(blob)
-        setLoaded({ path: imageUrl, url: objectUrl })
-        setFailedImage('')
-      }
-    }).catch(() => { if (!controller.signal.aborted) setFailedImage(imageUrl) })
+    let url
+    const show = ({ blob, anchor }) => {
+      if (controller.signal.aborted) return
+      url = URL.createObjectURL(blob)
+      setResult({ key, src: url, anchor })
+    }
+    if (cache.has(key)) {
+      const cached = cache.get(key)
+      cache.delete(key)
+      cache.set(key, cached)
+      show(cached)
+    } else {
+      let anchor
+      const options = excerpt ? {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ excerpt }),
+        readHeaders: headers => {
+          const parts = headers.get('X-PDF-Evidence-Anchor')?.split(',') ?? []
+          const point = parts.map(Number)
+          if (parts.length === 2 && parts.every(Boolean) && point.every(value => Number.isFinite(value) && value >= 0 && value <= 1)) {
+            anchor = point
+          }
+        },
+      } : undefined
+      requestBlob(excerpt ? path + '/evidence' : path, controller.signal, options).then(blob => {
+        if (controller.signal.aborted) return
+        const cached = { blob, anchor }
+        cache.set(key, cached)
+        if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value)
+        show(cached)
+      }).catch(() => { if (!controller.signal.aborted) setResult({ key, error: true }) })
+    }
     return () => {
       controller.abort()
-      if (objectUrl) URL.revokeObjectURL(objectUrl)
-      setLoaded(null)
-      setFailedImage('')
+      if (url) URL.revokeObjectURL(url)
     }
-  }, [imageUrl, protectedPreview])
+  }, [key, path, excerpt, authenticated, cache])
+  return authenticated ? (result?.key === key ? result : null) : path ? { src: path } : null
+}
 
-  const src = protectedPreview ? (loaded?.path === imageUrl ? loaded.url : null) : imageUrl
-  const groups = new Map()
+function Thumbnail({ page, documentId, excerpt, current, authenticated, cache, selected, onSelect }) {
+  const image = usePageImage(selected ? '' : '/api/documents/' + documentId + '/pages/' + page,
+    authenticated ? excerpt : '', authenticated, cache)
+  const src = selected ? current?.src : image?.src
+  return <button className="pdf-thumbnail" type="button" aria-label={'Show page ' + page}
+    aria-current={selected ? 'page' : undefined} onClick={onSelect}>
+    {src ? <img src={src} alt="" /> : <span className="thumbnail-placeholder" aria-hidden="true"><FileSearch size={19} /></span>}
+    <span>Page {page}</span>
+  </button>
+}
+
+export default function EvidencePanel({ citations, preview, selectPreview, documents, protectedPreview = false,
+  collapsed = false, expanded = false, setExpanded, openPage, showPassage = true }) {
+  const [mode, setMode] = useState('width')
+  const [zoom, setZoom] = useState(100)
+  const [thumbs, setThumbs] = useState(false)
+  const [draft, setDraft] = useState(null)
+  const [size, setSize] = useState({ width: 0, height: 0 })
+  const [geometry, setGeometry] = useState(null)
+  const [broken, setBroken] = useState(null)
+  const [cache] = useState(() => new Map())
+  const viewport = useRef(null)
+  const paper = useRef(null)
+  const modal = useRef(null)
+  const expandButton = useRef(null)
+  const hadModal = useRef(false)
+  const document = documents.find(doc => doc.id === preview?.document_id)
+  const page = preview?.page
+  const count = document?.page_count
+  const matches = new Map()
   for (const citation of citations) {
-    const key = JSON.stringify([citation.document_id, citation.document_name, citation.page])
-    if (!groups.has(key)) groups.set(key, [])
-    groups.get(key).push(citation)
+    if (citation.document_id === preview?.document_id && Number.isInteger(citation.page)
+      && citation.page > 0 && (!count || citation.page <= count) && !matches.has(citation.page)) {
+      matches.set(citation.page, citation)
+    }
+  }
+  const matchedPages = [...matches.keys()].sort((a, b) => a - b)
+  const matchIndex = matchedPages.indexOf(page)
+  const matchedMode = matchIndex !== -1 && (preview?.navigation ?? (preview?.excerpt ? 'matches' : 'all')) === 'matches'
+  const previousPage = matchedMode ? matchedPages[matchIndex - 1] : page > 1 ? page - 1 : undefined
+  const nextPage = matchedMode ? matchedPages[matchIndex + 1] : page < count ? page + 1 : undefined
+  const active = !!preview && (!collapsed || expanded)
+  const imagePath = active ? '/api/documents/' + preview.document_id + '/pages/' + page : ''
+  const image = usePageImage(imagePath, active && protectedPreview ? clipExcerpt(preview) : '', protectedPreview, cache)
+
+  useEffect(() => {
+    const dialog = modal.current
+    if (expanded && active && dialog) {
+      hadModal.current = true
+      if (!dialog.open) {
+        if (dialog.showModal) dialog.showModal()
+        else dialog.setAttribute('open', '')
+      }
+    } else if (hadModal.current) {
+      hadModal.current = false
+      expandButton.current?.focus()
+    }
+  }, [expanded, active])
+
+  useEffect(() => {
+    const element = viewport.current
+    if (!element) return
+    const measure = () => setSize({ width: element.clientWidth, height: element.clientHeight })
+    measure()
+    if (!globalThis.ResizeObserver) return
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [active, expanded, thumbs])
+
+  useEffect(() => {
+    if (viewport.current) {
+      viewport.current.scrollLeft = 0
+      viewport.current.scrollTop = 0
+    }
+  }, [imagePath])
+
+  useEffect(() => {
+    if (!image?.anchor || geometry?.src !== image.src) return
+    const frame = requestAnimationFrame(() => {
+      const element = viewport.current
+      const img = paper.current
+      if (!element || !img?.naturalWidth) return
+      const bounds = img.getBoundingClientRect()
+      const windowBounds = element.getBoundingClientRect()
+      const [x, y] = image.anchor
+      element.scrollTop += bounds.top - windowBounds.top + y * bounds.height - 24
+      const horizontal = bounds.left - windowBounds.left + x * bounds.width
+      if (horizontal < 0 || horizontal > element.clientWidth - 24) {
+        element.scrollLeft += horizontal - 24
+      }
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [image, geometry, expanded])
+
+  const key = (preview?.document_id ?? '') + ':' + page
+  const ratio = geometry?.src === image?.src ? geometry?.ratio : null
+  const fitWidth = Math.max(0, size.width - 24)
+  const baseWidth = mode === 'page' && ratio ? Math.min(fitWidth, Math.max(0, size.height - 28) * ratio) : fitWidth
+  const displayWidth = baseWidth ? baseWidth * (mode === 'custom' ? zoom / 100 : 1) : null
+
+  function go(target) {
+    if (!Number.isInteger(target) || target < 1 || (count && target > count) || target === page) return
+    setDraft(null)
+    const fallback = { document_id: preview.document_id, document_name: preview.document_name, page: target }
+    selectPreview({ ...(matches.get(target) ?? fallback), navigation: matchedMode && matches.has(target) ? 'matches' : 'all' })
   }
 
-  return (
-    <aside className="panel evidence" aria-label="Sources and PDF preview">
-      <div className="panel-title"><FileSearch size={18} /><h2>Evidence</h2></div>
-      {preview && (
-        <section className="preview" aria-label="PDF preview">
-          <div className="preview-head">
-            <strong title={preview.document_name}>{preview.document_name}</strong>
-            <button type="button" className="icon-button" aria-label="Close preview" onClick={() => selectPreview(null)}><X size={17} /></button>
-          </div>
-          {failedImage === imageUrl ? <p role="alert" className="muted">Page preview unavailable.</p> :
-            src ? <img src={src} alt={`${preview.document_name}, page ${preview.page}`} onError={() => setFailedImage(imageUrl)} /> :
-              <p className="muted" role="status">Loading page…</p>}
-          <div className="pagination">
-            <button type="button" className="icon-button" aria-label="Previous page" disabled={preview.page <= 1} onClick={() => selectPreview({ ...preview, page: preview.page - 1 })}><ChevronLeft size={18} /></button>
-            <span>Page {preview.page}{document && ` / ${document.page_count}`}</span>
-            <button type="button" className="icon-button" aria-label="Next page" disabled={!document || preview.page >= document.page_count} onClick={() => selectPreview({ ...preview, page: preview.page + 1 })}><ChevronRight size={18} /></button>
-          </div>
-        </section>
-      )}
-      {citations.length === 0 && !preview && (
-        <div className="evidence-empty"><div className="empty-icon"><Quote size={21} /></div><h3>Sources appear here</h3><p>Open a PDF for a preview, or ask a question to see the excerpts behind the answer.</p></div>
-      )}
-      <ul className="sources">
-        {[...groups.entries()].map(([key, excerpts]) => {
-          const source = excerpts[0]
-          const available = documents.some(doc => doc.id === source.document_id)
-          return (
-            <li className="source" key={key}>
-              <button type="button" onClick={() => selectPreview(source)} disabled={!available}>
-                <span>{source.document_name}</span><span className="page-chip">p. {source.page}</span>
-              </button>
-              {excerpts.map((item, index) => <blockquote key={index}>{item.excerpt}</blockquote>)}
-              {!available && <small>PDF removed from library</small>}
-            </li>
-          )
-        })}
-      </ul>
-    </aside>
-  )
+  function navigationMode(navigation) {
+    if (navigation === 'matches' && (matchIndex === -1 || !preview.excerpt)) {
+      if (matchedPages.length) selectPreview({ ...matches.get(matchedPages[matchIndex] ?? matchedPages[0]), navigation })
+    } else {
+      selectPreview({ ...preview, navigation })
+    }
+  }
+
+  function commitPage() {
+    if (draft?.key === key) go(Number(draft.value))
+    setDraft(null)
+  }
+
+  function adjust(amount) {
+    const level = mode === 'custom' ? zoom : fitWidth && baseWidth ? Math.round(baseWidth / fitWidth * 100) : 100
+    setMode('custom')
+    setZoom(Math.min(250, Math.max(25, level + amount)))
+  }
+
+  function keydown(event) {
+    if (event.altKey || event.ctrlKey || event.metaKey || /^(INPUT|SELECT|TEXTAREA)$/.test(event.target.tagName)) return
+    const action = {
+      ArrowLeft: () => go(previousPage), ArrowRight: () => go(nextPage),
+      Home: () => go(matchedMode ? matchedPages[0] : 1),
+      End: () => go(matchedMode ? matchedPages.at(-1) : count), '+': () => adjust(25), '-': () => adjust(-25),
+    }[event.key]
+    if (action) {
+      event.preventDefault()
+      action()
+    }
+  }
+
+  const zoomLevel = mode === 'custom' ? zoom : mode === 'page' && baseWidth && fitWidth ? Math.round(baseWidth / fitWidth * 100) : 100
+  const reader = active && <section className="pdf-reader" aria-label="PDF preview" onKeyDown={keydown}>
+    <header className="pdf-heading">
+      <div><span className="pdf-kicker">PDF preview</span><h2 title={document?.name ?? preview.document_name}>{document?.name ?? preview.document_name}</h2></div>
+      {expanded
+        ? <button className="icon-button" type="button" aria-label="Close expanded viewer" title="Close expanded viewer"
+            onClick={() => setExpanded(false)}><X size={20} /></button>
+        : <button ref={expandButton} className="icon-button" type="button" aria-label="Expand reader" title="Expand reader"
+            onClick={() => setExpanded(true)}><Maximize2 size={18} /></button>}
+    </header>
+    <div className="pdf-toolbar" aria-label="PDF controls">
+      <div className="pdf-controls">
+        {expanded && <button className="icon-button" type="button" aria-label="Page thumbnails" aria-pressed={thumbs}
+          title="Page thumbnails" onClick={() => setThumbs(!thumbs)}><PanelLeft size={17} /></button>}
+        <button className="icon-button" type="button" aria-label="Previous page" disabled={previousPage === undefined}
+          onClick={() => go(previousPage)}><ChevronLeft size={19} /></button>
+        <form className="pdf-page-form" onSubmit={event => {
+          event.preventDefault()
+          commitPage()
+        }}>
+          <span aria-hidden="true">Page</span>
+          <input aria-label="Page number" inputMode="numeric" enterKeyHint="go" pattern="[0-9]*" maxLength={5}
+            value={draft?.key === key ? draft.value : page}
+            onChange={event => setDraft({ key, value: event.target.value })} onBlur={commitPage} />
+          <span aria-label={count ? 'Total pages: ' + count : 'Total pages unavailable'}>/ {count ?? '–'}</span>
+        </form>
+        <button className="icon-button" type="button" aria-label="Next page" disabled={nextPage === undefined}
+          onClick={() => go(nextPage)}><ChevronRight size={19} /></button>
+      </div>
+      <div className="pdf-controls">
+        <button className="icon-button" type="button" aria-label="Zoom out" disabled={zoomLevel <= 25}
+          onClick={() => adjust(-25)}><Minus size={17} /></button>
+        <output aria-label="Zoom percentage">{zoomLevel}%</output>
+        <button className="icon-button" type="button" aria-label="Zoom in" disabled={zoomLevel >= 250}
+          onClick={() => adjust(25)}><Plus size={17} /></button>
+        <button className="pdf-fit" type="button" aria-pressed={mode === 'width'} onClick={() => setMode('width')}>Fit width</button>
+        <button className="pdf-fit" type="button" aria-pressed={mode === 'page'} onClick={() => setMode('page')}>Fit page</button>
+      </div>
+    </div>
+    {!!matchedPages.length && <div className="pdf-matches" aria-label="Retrieved PDF pages">
+      <div className="pdf-match-modes" role="group" aria-label="Page navigation mode">
+        <button className="pdf-fit" type="button" aria-pressed={matchedMode} onClick={() => navigationMode('matches')}>Matched pages</button>
+        <button className="pdf-fit" type="button" aria-pressed={!matchedMode} onClick={() => navigationMode('all')}>All pages</button>
+        <span className="pdf-match-count" aria-live="polite">
+          {matchIndex === -1 ? matchedPages.length + (matchedPages.length === 1 ? ' matched page' : ' matched pages')
+            : 'Match ' + (matchIndex + 1) + ' of ' + matchedPages.length}
+        </span>
+      </div>
+      <nav className="pdf-match-pages" aria-label="Matching page numbers">
+        {matchedPages.map(number => <button className="page-chip" key={number} type="button"
+          aria-label={'Open matched page ' + number} aria-current={number === page ? 'page' : undefined}
+          onClick={() => selectPreview({ ...matches.get(number), navigation: matchedMode ? 'matches' : 'all' })}>{number}</button>)}
+      </nav>
+    </div>}
+    <div className="pdf-reading-area" data-thumbnails={expanded && thumbs || undefined}>
+      {expanded && thumbs && <nav className="pdf-thumbnails" aria-label="Nearby page thumbnails">
+        {[previousPage, page, nextPage].filter(number => number !== undefined).map(number =>
+          <Thumbnail key={number} page={number} documentId={preview.document_id} selected={number === page}
+            excerpt={clipExcerpt(matches.get(number))} current={image} authenticated={protectedPreview} cache={cache}
+            onSelect={() => go(number)} />)}
+      </nav>}
+      <div className="pdf-viewport" ref={viewport} tabIndex={0} aria-label="Scrollable PDF page">
+        {image?.error || (image?.src && broken === image.src) ? <p role="alert" className="pdf-message">This page could not be opened. Try another page or reopen the document.</p>
+          : image?.src ? <img ref={paper} className="pdf-paper" src={image.src} alt={(document?.name ?? preview.document_name) + ', page ' + page}
+            style={{ width: displayWidth ? displayWidth + 'px' : '100%' }} onError={() => setBroken(image.src)}
+            onLoad={event => {
+              const { naturalWidth, naturalHeight } = event.currentTarget
+              if (naturalHeight) setGeometry({ src: image.src, ratio: naturalWidth / naturalHeight })
+            }} /> : <p role="status" className="pdf-message">Loading page…</p>}
+      </div>
+    </div>
+  </section>
+
+  return <aside className="panel evidence" aria-label="Sources and PDF preview" hidden={collapsed && !expanded}>
+    {expanded && active ? <dialog ref={modal} className="pdf-dialog" aria-label="Expanded PDF reader"
+      onCancel={event => { event.preventDefault(); setExpanded(false) }}
+      onKeyDown={event => { if (event.key === 'Escape') setExpanded(false) }}>{reader}</dialog> : reader}
+    {!preview && <div className="panel-title"><FileSearch size={18} /><h2>Evidence</h2></div>}
+    {!preview && !citations.length && <div className="evidence-empty"><h3>Open a PDF page</h3>
+      <p>Choose a document or open a cited passage.</p></div>}
+    {!preview && !!citations.length && <CitationList citations={citations} documents={documents} openPage={openPage} compact />}
+    {showPassage && !!preview && citations.length > 1 && !expanded && <details className="evidence-citations"><summary>Other cited passages</summary><CitationList citations={citations} documents={documents} openPage={openPage} preview={preview} compact /></details>}
+    {showPassage && preview?.excerpt && !expanded && <div className="pdf-selection"><span>Selected passage</span>
+      <blockquote>{citationText(preview.excerpt).text}</blockquote></div>}
+  </aside>
 }

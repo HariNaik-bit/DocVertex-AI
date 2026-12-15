@@ -4,10 +4,12 @@ import { logout, observeSession, refreshSession } from './services/api'
 import { AuthForm, Landing, Link, Settings } from './pages/Account'
 import Dashboard from './pages/Dashboard'
 import Workspace from './pages/Workspace'
+import { ConsentBoundary, ReleaseNotice, useRelease } from './ReleaseAccess'
 import './workspace.css'
 import './account.css'
 
 export default function App() {
+  const restricted = useRelease()
   const [path, setPath] = useState(window.location.pathname)
   const [theme, setTheme] = useState(() => localStorage.getItem('askmydocs-theme') ?? 'light')
   const [user, setUser] = useState(null)
@@ -34,7 +36,7 @@ export default function App() {
   const publicRoute = ['/', '/login', '/register'].includes(path)
   let content
   if (path === '/') content = <Landing navigate={navigate} user={user} />
-  else if (loading) content = <main className="account-page"><div className="loading" role="status">Checking your session…<div /><div /></div></main>
+  else if (loading) content = <main className="account-page"><div className="loading" role="status">Checking your sessionÃ¢â‚¬Â¦<div /><div /></div></main>
   else if (!user || publicRoute) content = <AuthForm key={path} register={path === '/register'} navigate={navigate} protectedRoute={!publicRoute} />
   else if (path === '/dashboard') content = <Dashboard navigate={navigate} />
   else if (path === '/settings') content = <Settings user={user} setUser={setUser} theme={theme} setTheme={setTheme} navigate={navigate} />
@@ -43,6 +45,7 @@ export default function App() {
   } else content = <Workspace key={user.id} persistent path={path} navigate={navigate} />
 
   return <div className="app" data-theme={theme}>
+    {restricted && <ReleaseNotice />}
     <header className="topbar">
       <div className="topbar-inner authenticated-bar">
         <Link to={user ? '/dashboard' : '/'} navigate={navigate} className="brand"><span className="brand-mark"><Files size={20} /></span>AskMyDocs</Link>
@@ -70,6 +73,6 @@ export default function App() {
       </div>
     </header>
     {menuError && <p className="inline-error" role="alert">{menuError}</p>}
-    {content}
+    {user && !publicRoute ? <ConsentBoundary user={user}>{content}</ConsentBoundary> : content}
   </div>
 }

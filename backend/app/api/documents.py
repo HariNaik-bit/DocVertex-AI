@@ -2,16 +2,18 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Path, Query, Request, Response
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from app.api.auth import CurrentUser, Db, limit_ai
 from app.api.uploads import read_pdf_upload
+from app.api.streaming import stream_bytes
 from app.models import Document, Operation
 from app.schemas.workspace import Answer, AskRequest, Citation, DocumentInfo, SearchRequest
 from app.api.conversations import operation_metrics
 from app.rag.gemini import GeminiBudgetExceeded, ProviderUnavailable
 from app.services.library import document_info
-from app.services.pdf import InvalidPDF, render_page
+from app.services.pdf import InvalidPDF, render_page_preview
 from app.services.workspace import DocumentLimit, DuplicateDocument, IndexUnavailable
 
 router = APIRouter(prefix="/api/documents", tags=["Documents"])
@@ -29,6 +31,8 @@ def list_documents(request: Request, user: CurrentUser, db: Db):
              }}})
 async def upload(request: Request, user: CurrentUser, db: Db,
                  filename: Annotated[str, Query(min_length=5, max_length=255)], upload_id: UUID | None = None):
+    if request.app.state.settings.vercel_production:
+        raise HTTPException(409, "Use the signed direct upload workflow for this demonstration.")
     slots = request.app.state.upload_slots
     if not slots.acquire(blocking=False):
         raise HTTPException(429, "PDF processing is busy. Try again shortly.", headers={"Retry-After": "5"})
@@ -160,20 +164,34 @@ def preview(document_id: UUID, request: Request, user: CurrentUser, db: Db,
     return preview_image(document_id, page, request, user, db)
 
 
-def preview_image(document_id, page, request, user, db):
+class EvidencePreview(BaseModel):
+    excerpt: str = Field(min_length=1, max_length=3000)
+
+
+@router.post("/{document_id}/pages/{page}/evidence", response_class=Response,
+             responses={200: {"content": {"image/png": {}}}})
+def evidence_preview(document_id: UUID, page: Annotated[int, Path(ge=1)], body: EvidencePreview,
+                     request: Request, user: CurrentUser, db: Db):
+    return preview_image(document_id, page, request, user, db, excerpt=body.excerpt)
+
+
+def preview_image(document_id, page, request, user, db, *, excerpt=None):
     doc = owned_document(request, db, user, document_id)
     if page > doc.page_count:
         raise HTTPException(404, "Page not found.")
     try:
         pdf = request.app.state.library.read_pdf(doc)
-        image = render_page(pdf, page)
+        image, anchor = render_page_preview(pdf, page, excerpt=excerpt)
     except FileNotFoundError:
         raise HTTPException(404, "The PDF file is unavailable.") from None
     except OSError:
         raise HTTPException(503, "PDF storage is temporarily unavailable.") from None
     except (ValueError, RuntimeError):
         raise HTTPException(422, "This PDF page could not be rendered.") from None
-    return Response(image, media_type="image/png", headers={"Cache-Control": "no-store"})
+    headers = {"Cache-Control": "no-store"}
+    if anchor is not None:
+        headers["X-PDF-Evidence-Anchor"] = f"{anchor[0]:.6f},{anchor[1]:.6f}"
+    return stream_bytes(image, "image/png", headers)
 
 
 @router.delete("/{document_id}", status_code=204)

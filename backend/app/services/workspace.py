@@ -3,26 +3,17 @@ from threading import BoundedSemaphore
 from time import perf_counter
 
 from app.core.config import Settings
-from app.rag.index import Chunk, SentenceEncoder
+from app.rag.function_encoder import SentenceEncoder
+from app.rag.index import Chunk
 from app.rag.retrieval import IDENTIFIER, NUMBERED_LINE, catalog_table_item, retrieve, table_cells, topic_words
 from app.rag.tools import action_plan, select_tool
 from app.rag.verification import assess
-from app.rag.gemini import GeminiGenerator
+from app.rag.gemini import GeminiBudgetExceeded, GeminiGenerator, ProviderUnavailable
+from app.rag.outbound_screen import GeminiContentBlocked, screen_gemini_context
+from app.services.workspace_errors import DocumentLimit, DuplicateDocument, IndexUnavailable
 from app.schemas.workspace import Answer, AskRequest, Citation, DocumentInfo
 
 INSUFFICIENT = "I couldn't find sufficient information in the uploaded documents to answer this question."
-
-
-class DuplicateDocument(ValueError):
-    pass
-
-
-class DocumentLimit(ValueError):
-    pass
-
-
-class IndexUnavailable(RuntimeError):
-    pass
 
 
 class RagEngine:
@@ -48,13 +39,37 @@ class RagEngine:
         if not self._slots.acquire(blocking=False):
             raise IndexUnavailable("The AI workspace is busy. Try again shortly.")
         try:
-            result = (self._answer_search(request, documents, progress=progress, cancelled=cancelled)
-                      if tool == "search" else action_plan(self, request, documents, tool, progress, cancelled))
+            if self.settings.vercel_production and not request.gemini_consent and tool not in {"questions", "keywords"}:
+                result = self._private_search(request, documents, "Gemini is off for this request.")
+            else:
+                try:
+                    result = (self._answer_search(request, documents, progress=progress, cancelled=cancelled)
+                              if tool == "search" else action_plan(self, request, documents, tool, progress, cancelled))
+                except ProviderUnavailable as error:
+                    if not self.settings.vercel_production:
+                        raise
+                    if isinstance(error, GeminiContentBlocked):
+                        reason = "Gemini was skipped because the request may contain restricted information or could not be screened."
+                    elif isinstance(error, GeminiBudgetExceeded):
+                        reason = "The shared Gemini allowance is temporarily exhausted."
+                    else:
+                        reason = "Gemini is temporarily unavailable."
+                    result = self._private_search(request, documents, reason)
         finally:
             self._slots.release()
         result.total_ms = round((perf_counter() - start) * 1000, 2)
         result.routing_ms = routing_ms
         return result
+
+    def _private_search(self, request, documents, reason):
+        start = perf_counter()
+        hits = self.search(request.question, documents)
+        citations = [Citation(document_id=doc.id, document_name=doc.name, page=chunk.page, excerpt=chunk.text)
+                     for doc, chunk in hits]
+        message = "Open the cited passages below for relevant search results." if citations else INSUFFICIENT
+        return Answer(answer=f"{reason} {message}", citations=citations, tool="search",
+                      retrieval_ms=round((perf_counter() - start) * 1000, 2), generation_ms=0,
+                      support="supported" if citations else "insufficient", retrieved_chunks=len(hits))
 
     def _answer_search(self, request: AskRequest, documents, *, progress=None, cancelled=None) -> Answer:
         start = perf_counter()
@@ -127,6 +142,8 @@ class RagEngine:
             if remaining <= 0 or (cancelled and cancelled()):
                 break
             start = perf_counter()
+            if self.settings.vercel_production:
+                screen_gemini_context(context)
             if isinstance(self.generator, GeminiGenerator):
                 generated = self.generator.generate(context, timeout_ms=max(1, int(remaining * 1000)))
             else:
@@ -134,6 +151,8 @@ class RagEngine:
             calls += 1
             generation += (perf_counter() - start) * 1000
             if generated is None:
+                if self.settings.vercel_production:
+                    raise ProviderUnavailable("Gemini did not return a usable response.")
                 support = "unavailable"
                 break
             if generated.insufficient or not generated.answer.strip():

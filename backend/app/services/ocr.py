@@ -53,15 +53,20 @@ def recognize(page, settings):
         if embedded and not all((Path(tessdata) / f"{lang}.traineddata").is_file()
                                 for lang in settings.ocr_languages.split("+")):
             return result(status="missing_tesseract")
-        command = ([sys.executable, str(Path(__file__).with_name("ocr_worker.py")), settings.ocr_languages, tessdata]
+        command = ([sys.executable, "-B", str(Path(__file__).with_name("ocr_worker.py")), settings.ocr_languages, tessdata]
                    if embedded else [executable, "stdin", "stdout", "-l", settings.ocr_languages, "--psm", "3",
                                      *(["--tessdata-dir", tessdata] if tessdata else []), "tsv"])
+        worker_env = {key: os.environ[key] for key in ("PATH", "SystemRoot", "TEMP", "TMP", "TESSDATA_PREFIX")
+                      if key in os.environ}
+        if embedded:
+            # Vercel imports dependencies from its bundled package directory.
+            # The narrow child environment must include that directory explicitly.
+            worker_env["PYTHONPATH"] = str(Path(pymupdf.__file__).resolve().parents[1])
         proc = subprocess.run(
             command,
             input=image.tobytes("png"), capture_output=True, timeout=settings.ocr_timeout_seconds,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            env={key: os.environ[key] for key in ("PATH", "SystemRoot", "TEMP", "TMP", "TESSDATA_PREFIX")
-                 if key in os.environ},
+            env=worker_env,
         )
     except FileNotFoundError:
         return result(status="missing_tesseract")

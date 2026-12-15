@@ -11,16 +11,36 @@ const stageLabels = {
   indexing: 'Building search index',
 }
 
-export default function DocumentSidebar({ documents, selected, toggle, selectAll, preview, remove, upload, uploadState, showMetadata }) {
+export default function DocumentSidebar({ documents, selected, toggle, selectAll, preview, remove, upload, uploadState, showMetadata, requireDeclaration = false }) {
   const picker = useRef(null)
   const [filter, setFilter] = useState('')
   const [dragging, setDragging] = useState(false)
+  const [eligible, setEligible] = useState(false)
+  const [needsDeclaration, setNeedsDeclaration] = useState(false)
+
+  function addFiles(files) {
+    if (!files.length || uploadState) return
+    if (requireDeclaration && !eligible) {
+      setNeedsDeclaration(true)
+      return
+    }
+    upload(files, eligible)
+    setEligible(false)
+  }
   const visible = documents.filter(doc => doc.name.toLowerCase().includes(filter.toLowerCase()))
   const allSelected = documents.length > 0 && selected.length === documents.length
 
   return (
     <aside className="panel library" aria-label="Document library">
       <div className="panel-title"><Files size={18} /><h2>Library</h2><span className="count">{documents.length}</span></div>
+      {requireDeclaration && <label className="workspace-declaration">
+        <input type="checkbox" checked={eligible} disabled={!!uploadState} onChange={event => {
+          setEligible(event.target.checked)
+          setNeedsDeclaration(false)
+        }} />
+        <span>I have permission to use every PDF in this upload, and none contains personal, sensitive or confidential information.</span>
+      </label>}
+      {needsDeclaration && <p className="workspace-declaration" role="alert">Confirm document eligibility before adding PDFs.</p>}
       <div
         className={dragging ? 'dropzone dragging' : 'dropzone'}
         onDragOver={event => { event.preventDefault(); if (!uploadState) setDragging(true) }}
@@ -28,15 +48,18 @@ export default function DocumentSidebar({ documents, selected, toggle, selectAll
         onDrop={event => {
           event.preventDefault()
           setDragging(false)
-          if (!uploadState) upload(event.dataTransfer.files)
+          addFiles(event.dataTransfer.files)
         }}
       >
         <Upload size={20} aria-hidden="true" />
-        <button className="button secondary" type="button" disabled={!!uploadState} onClick={() => picker.current.click()}>
+        <button className="button secondary" type="button" disabled={!!uploadState} onClick={() => {
+          if (requireDeclaration && !eligible) setNeedsDeclaration(true)
+          else picker.current.click()
+        }}>
           <Plus size={16} /> Add PDFs
         </button>
         <input ref={picker} type="file" accept="application/pdf,.pdf" multiple hidden onChange={event => {
-          upload(event.target.files)
+          addFiles(event.target.files)
           event.target.value = ''
         }} />
         <small>or drag and drop here</small>

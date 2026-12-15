@@ -9,6 +9,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
+from app.api.streaming import stream_bytes
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -111,7 +112,7 @@ def export_conversation(conversation_id: UUID, user: CurrentUser, db: Db,
         content = export_text(conversation.title, date, messages, markdown=format == "md")
         mime = "text/markdown" if format == "md" else "text/plain"
     filename = export_filename(conversation.title, format)
-    return Response(content, media_type=mime, headers={
+    return stream_bytes(content.encode() if isinstance(content, str) else content, mime, {
         "Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store",
     })
 
@@ -131,7 +132,11 @@ def prepare_question(db, owner, body, limit):
         if len(last) < 2 or last[0].role != "assistant" or last[1].role != "user":
             raise HTTPException(409, "There is no answer to regenerate.")
         question = last[1].content
-        ids = [UUID(item) for item in last[1].document_ids]
+        original_ids = [UUID(item) for item in last[1].document_ids]
+        owned = set(db.scalars(select(Document.id).where(Document.owner_id == owner, Document.id.in_(original_ids))))
+        ids = [item for item in original_ids if item in owned]
+        if not ids:
+            raise HTTPException(409, "The PDFs used for this answer are no longer in your library.")
         replace_id = last[0].id
         previous = previous.where(Message.position < last[1].position)
     recent = db.scalars(previous.order_by(Message.position.desc()).limit(limit)).all()
@@ -161,7 +166,10 @@ def record_failure(request, owner, body, code):
 
 
 def request_hash(body):
-    return sha256(body.model_dump_json(exclude={"request_id"}).encode()).hexdigest()
+    excluded = {"request_id"}
+    if not body.gemini_consent:
+        excluded.add("gemini_consent")
+    return sha256(body.model_dump_json(exclude=excluded).encode()).hexdigest()
 
 
 def replay(db, owner, body):

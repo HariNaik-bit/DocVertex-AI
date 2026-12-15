@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "fluid": true,
+  "buildCommand": "npm --prefix frontend ci && VITE_DIRECT_SUPABASE_UPLOADS=1 npm --prefix frontend run build",
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 300,
+      "includeFiles": "{backend/app/**,frontend/dist/**,runtime_assets/**}"
+    }
+  },
+  "framework": "fastapi"
+}

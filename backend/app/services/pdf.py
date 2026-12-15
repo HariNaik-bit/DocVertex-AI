@@ -34,8 +34,49 @@ def extract_pages(content: bytes, max_pages: int) -> list[str]:
         raise InvalidPDF("The PDF could not be read.") from error
 
 
-def render_page(content: bytes, page_number: int) -> bytes:
+def exact_evidence_rects(page, excerpt: str):
+    tokens = excerpt.split()
+    if len(tokens) < 2:
+        return []
+    words = page.get_text("words", sort=True)
+    matches = []
+    for index, word in enumerate(words):
+        if word[4] != tokens[0]:
+            continue
+        span = words[index:index + len(tokens)]
+        if [part[4] for part in span] == tokens and all(part[5] == word[5] for part in span):
+            matches.append(span)
+            if len(matches) > 1:
+                return []
+    if not matches:
+        return []
+    lines = {}
+    for word in matches[0]:
+        rect = pymupdf.Rect(word[:4])
+        line = tuple(word[5:7])
+        lines[line] = lines[line] | rect if line in lines else rect
+    return list(lines.values())
+
+
+def render_page(content: bytes, page_number: int, *, excerpt: str | None = None) -> bytes:
+    return render_page_preview(content, page_number, excerpt=excerpt)[0]
+
+
+def render_page_preview(content: bytes, page_number: int, *, excerpt: str | None = None):
     with PDF_LOCK, pymupdf.open(stream=content, filetype="pdf") as pdf:
         page = pdf[page_number - 1]
         scale = min(2, 1400 / max(page.rect.width, page.rect.height, 1))
-        return page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False).tobytes("png")
+        matrix = pymupdf.Matrix(scale, scale)
+        rects = exact_evidence_rects(page, excerpt) if excerpt else []
+        if rects:
+            page.add_highlight_annot(rects)
+        image = page.get_pixmap(matrix=matrix, alpha=False)
+        anchor = None
+        if rects:
+            rect = rects[0] * page.rotation_matrix * matrix
+            if image.width and image.height:
+                x = (rect.x0 - image.x) / image.width
+                y = (rect.y0 - image.y) / image.height
+                if 0 <= x <= 1 and 0 <= y <= 1:
+                    anchor = (x, y)
+        return image.tobytes("png"), anchor

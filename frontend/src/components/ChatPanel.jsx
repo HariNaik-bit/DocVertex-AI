@@ -1,6 +1,7 @@
 import { ArrowUp, BookOpen, Copy, FileSearch, ListChecks, RotateCw, Sparkles, Trash2 } from 'lucide-react'
 import Markdown from 'react-markdown'
 import AiControls from './AiControls'
+import CitationList from './CitationList'
 
 const suggestions = [
   { icon: ListChecks, label: 'Find the key takeaways', question: 'What are the key takeaways from the selected documents?' },
@@ -9,7 +10,7 @@ const suggestions = [
 ]
 
 export default function ChatPanel({ turns, question, setQuestion, ask, regenerate, clear, busy, selectedCount, showSources, notify,
-  options, setOptions, progress, cancel, exportConversation, searchKeyword }) {
+  options, setOptions, progress, cancel, exportConversation, searchKeyword, geminiConsent, setGeminiConsent, documents, openPage, preview }) {
   async function copyAnswer(value) {
     try {
       await navigator.clipboard.writeText(value)
@@ -50,10 +51,15 @@ export default function ChatPanel({ turns, question, setQuestion, ask, regenerat
               {turn.support && <p className="muted">Evidence: {({ supported: 'Supported by source checks', partial: 'Partial support', insufficient: 'Insufficient evidence', unavailable: 'Verification unavailable' })[turn.support]}</p>}
               <div className="markdown"><Markdown skipHtml disallowedElements={['img', 'a']} unwrapDisallowed>{turn.answer}</Markdown></div>
               <div className="answer-actions">
-                <button type="button" className="button text-button" onClick={() => showSources(turn.citations)}><FileSearch size={15} /> {turn.citations.length} {turn.citations.length === 1 ? 'source' : 'sources'}</button>
+                {!!turn.citations.length && !openPage && <button type="button" className="button text-button"
+                  onClick={() => showSources(turn.citations)}><FileSearch size={15} /> {turn.citations.length} {turn.citations.length === 1 ? 'source' : 'sources'}</button>}
                 <button type="button" className="icon-button" aria-label="Copy answer" title="Copy answer" onClick={() => copyAnswer(turn.answer)}><Copy size={16} /></button>
                 {index === turns.length - 1 && <button type="button" className="icon-button" aria-label="Regenerate answer" title="Regenerate answer" disabled={busy} onClick={regenerate}><RotateCw size={16} /></button>}
               </div>
+              {!!turn.citations.length && openPage && <details className="chat-citations">
+                <summary>{turn.citations.length} {turn.citations.length === 1 ? 'source' : 'sources'}</summary>
+                <CitationList citations={turn.citations} documents={documents} openPage={source => openPage(source, turn.citations)} preview={preview} compact />
+              </details>}
               {!!turn.suggestions?.length && <div className="actions">{turn.suggestions.map(item =>
                 <button key={item} type="button" className="button secondary" onClick={() => {
                   setOptions?.(previous => ({ ...previous, tool: 'auto' }))
@@ -69,12 +75,18 @@ export default function ChatPanel({ turns, question, setQuestion, ask, regenerat
       </div>
       <form className="composer" onSubmit={event => { event.preventDefault(); ask() }}>
         {options && <AiControls options={options} setOptions={setOptions} setQuestion={setQuestion} disabled={busy} />}
+        {geminiConsent !== undefined && <label className="workspace-declaration gemini-declaration">
+          <input type="checkbox" checked={geminiConsent} disabled={busy} onChange={event => setGeminiConsent(event.target.checked)} />
+          <span>Use Gemini for this request. I confirm this is eligible developer use and I have the rights to share these questions, recent questions and excerpts with Google. They contain no personal, sensitive or confidential information. Google may use them to improve its products, and humans may review them.</span>
+        </label>}
         <div className="composer-input">
           <textarea aria-label="Ask about your PDFs" placeholder="Ask a question about your PDFs..." value={question} onChange={event => setQuestion(event.target.value)} rows={2} maxLength={2000} />
           <button type="submit" className="button primary send" aria-label="Send question" disabled={busy || !question.trim() ||
             selectedCount < (options?.tool === 'comparison' ? 2 : 1)}><ArrowUp size={21} /></button>
         </div>
-        <div className="composer-meta"><span>{selectedCount} {selectedCount === 1 ? 'PDF' : 'PDFs'} selected</span><span>Questions and relevant PDF excerpts may be sent to Google Gemini. Use public or synthetic files for the demo and verify important answers against their sources.</span></div>
+        <div className="composer-meta"><span>{selectedCount} {selectedCount === 1 ? 'PDF' : 'PDFs'} selected</span><span>{geminiConsent === undefined
+          ? 'Questions and relevant PDF excerpts may be sent to Google Gemini. Verify important answers against their sources.'
+          : 'Leave Gemini off to search your PDFs privately and see cited passages. Verify important answers against their sources.'}</span></div>
       </form>
     </section>
   )

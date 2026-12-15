@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleCheck, Files, Moon, Sun, X } from 'lucide-react'
+import { CircleCheck, Files, Moon, PanelLeft, PanelRight, Sun, X } from 'lucide-react'
 import ChatPanel from '../components/ChatPanel'
 import DocumentSidebar from '../components/DocumentSidebar'
 import EvidencePanel from '../components/EvidencePanel'
 import ConversationList from '../components/ConversationList'
 import ContentSearch from '../components/ContentSearch'
+import { useRelease } from '../ReleaseAccess'
 import { request, requestBlob, requestChatStream, uploadPdf } from '../services/api'
 import '../workspace.css'
 
 export default function Workspace({ persistent = false, view = 'chat', path = '/chat', navigate }) {
+  const restricted = useRelease()
+  const [geminiConsent, setGeminiConsent] = useState(false)
   const [documents, setDocuments] = useState([])
   const [selected, setSelected] = useState([])
   const [uploadState, setUploadState] = useState(null)
@@ -24,6 +27,31 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
   const selectionRestored = useRef(false)
   const [citations, setCitations] = useState([])
   const [preview, setPreview] = useState(null)
+  const [expanded, setExpanded] = useState(false)
+  const [libraryOpen, setLibraryOpen] = useState(null)
+  const [evidenceOpen, setEvidenceOpen] = useState(null)
+  const [tablet, setTablet] = useState(() => window.matchMedia?.('(max-width: 1120px)').matches ?? false)
+  const [mobile, setMobile] = useState(() => window.matchMedia?.('(max-width: 740px)').matches ?? false)
+  const [evidenceWidth, setEvidenceWidth] = useState(40)
+  const grid = useRef(null)
+  const drag = useRef(null)
+  const showLibrary = libraryOpen ?? !tablet
+  const showEvidence = evidenceOpen ?? !mobile
+
+  useEffect(() => {
+    const tabletQuery = window.matchMedia?.('(max-width: 1120px)')
+    const mobileQuery = window.matchMedia?.('(max-width: 740px)')
+    const synchronize = () => {
+      setTablet(tabletQuery?.matches ?? false)
+      setMobile(mobileQuery?.matches ?? false)
+    }
+    tabletQuery?.addEventListener?.('change', synchronize)
+    mobileQuery?.addEventListener?.('change', synchronize)
+    return () => {
+      tabletQuery?.removeEventListener?.('change', synchronize)
+      mobileQuery?.removeEventListener?.('change', synchronize)
+    }
+  }, [])
   const [toast, setToast] = useState(null)
   const [status, setStatus] = useState('Connecting…')
   const [theme, setTheme] = useState(() => localStorage.getItem('askmydocs-theme') ?? 'light')
@@ -57,8 +85,16 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
 
   useEffect(() => {
     if (!persistent || view !== 'chat') return
+    generation.current?.abort()
+    generation.current = null
+    asking.current = false
+    retry.current = null
+    setBusy(false)
+    setProgress('')
+    setExpanded(false)
     setTurns([])
     setQuestion('')
+    setGeminiConsent(false)
     setCitations([])
     setPreview(null)
     if (!conversationId) { setLoadingHistory(false); return }
@@ -95,7 +131,10 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
   useEffect(() => {
     if (!documentId) return
     const doc = documents.find(item => item.id === documentId)
-    if (doc) setPreview({ document_id: doc.id, document_name: doc.name, page: 1 })
+    if (doc) {
+      setPreview({ document_id: doc.id, document_name: doc.name, page: 1 })
+      setEvidenceOpen(true)
+    }
   }, [documentId, documents])
 
   useEffect(() => {
@@ -112,7 +151,7 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
     setToast({ message, error })
   }
 
-  async function upload(files) {
+  async function upload(files, eligibleDocuments = false) {
     const queue = Array.from(files)
     if (!queue.length || uploading.current) return
     uploading.current = true
@@ -123,7 +162,7 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
       setUploadState(progress)
       try {
         if (!file.name.toLowerCase().endsWith('.pdf')) throw new Error('Choose a PDF file.')
-        const doc = await uploadPdf(file, status => setUploadState({ ...progress, ...status }))
+        const doc = await uploadPdf(file, status => setUploadState({ ...progress, ...status }), eligibleDocuments)
         setDocuments(items => [...items, doc])
         setSelected(ids => [...ids, doc.id])
         added++
@@ -152,7 +191,31 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
 
   function showSources(sources) {
     setCitations(sources)
-    setPreview(sources.find(source => documents.some(doc => doc.id === source.document_id)) ?? null)
+    const first = sources.find(source => documents.some(doc => doc.id === source.document_id))
+    setPreview(first ? { ...first, navigation: 'matches' } : null)
+    if (!mobile && sources.length) setEvidenceOpen(true)
+  }
+
+  function openPage(source, sources = citations) {
+    setCitations(sources)
+    setPreview({ ...source, navigation: source.excerpt ? 'matches' : 'all' })
+    setEvidenceOpen(true)
+    if (mobile) setExpanded(true)
+  }
+
+  const resizeEvidence = value => setEvidenceWidth(Math.max(30, Math.min(56, value)))
+
+  function startResize(event) {
+    const width = grid.current?.clientWidth
+    if (!width || event.button !== 0) return
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    drag.current = { pointer: event.pointerId, x: event.clientX, width, initial: evidenceWidth }
+  }
+
+  function moveResize(event) {
+    if (drag.current?.pointer !== event.pointerId) return
+    const { x, width, initial } = drag.current
+    resizeEvidence(Math.round(initial + (x - event.clientX) / width * 100))
   }
 
   async function reloadConversations() {
@@ -183,6 +246,7 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
     try {
       const body = {
         question: userQuestion, document_ids: documentIds,
+        ...(restricted ? { gemini_consent: geminiConsent } : {}),
         ...(persistent ? { ...(regenerate ? (turns.at(-1)?.options || {}) : toolOptions),
           conversation_id: conversationId || null, regenerate } :
           { previous_questions: prior.slice(-3).map(turn => turn.question) }),
@@ -195,7 +259,9 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
         headers: { 'Content-Type': 'application/json' },
         body: key,
       })
+      if (controller.signal.aborted || generation.current !== controller) return
       retry.current = null
+      setGeminiConsent(false)
       setTurns([...prior, { ...result, question: userQuestion, documentIds, options: toolOptions }])
       if (!regenerate) setQuestion(current => current.trim() === userQuestion ? '' : current)
       showSources(result.citations)
@@ -206,9 +272,11 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
     } catch (error) {
       if (!controller.signal.aborted) notify(error.message, true)
     } finally {
-      asking.current = false
-      generation.current = null
-      setBusy(false)
+      if (generation.current === controller) {
+        asking.current = false
+        generation.current = null
+        setBusy(false)
+      }
     }
   }
 
@@ -268,11 +336,21 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
           </div>
         </div>
       </header>}
-      <main className="workspace">
-        <div className="workspace-library">
+      <main ref={grid} className="workspace" data-library={showLibrary} data-evidence={showEvidence}
+        style={{ '--evidence-width': evidenceWidth + '%' }}>
+        <div className="workspace-layout-tools" aria-label="Workspace panels">
+          <button className="button secondary" type="button" aria-expanded={showLibrary} aria-controls="workspace-library"
+            onClick={() => setLibraryOpen(!showLibrary)}><PanelLeft size={16} /> Library</button>
+          <button className="button secondary" type="button" aria-expanded={showEvidence} aria-controls="workspace-evidence"
+            onClick={() => {
+              if (mobile && preview && !showEvidence) setExpanded(true)
+              setEvidenceOpen(!showEvidence)
+            }}><PanelRight size={16} /> Evidence</button>
+        </div>
+        <div className="workspace-library" id="workspace-library" hidden={!showLibrary}>
           <DocumentSidebar documents={documents} selected={availableSelection} upload={upload} uploadState={uploadState} remove={remove}
-          showMetadata={view === 'documents'}
-          preview={doc => setPreview({ document_id: doc.id, document_name: doc.name, page: 1 })}
+          showMetadata={view === 'documents'} requireDeclaration={restricted}
+          preview={doc => openPage({ document_id: doc.id, document_name: doc.name, page: 1 })}
           toggle={id => setSelected(ids => ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id])}
           selectAll={checked => setSelected(checked ? documents.map(doc => doc.id) : [])} />
           {persistent && view === 'chat' && <ConversationList conversations={conversations} selected={conversationId}
@@ -291,15 +369,34 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
               })
             }} />}
         </div>
-        {view === 'documents' ? <ContentSearch selected={availableSelection} showSources={showSources} /> :
+        <div className="workspace-center">
+        {view === 'documents' ? <ContentSearch selected={availableSelection} showSources={showSources}
+          documents={documents} openPage={openPage} preview={preview} /> :
           <ChatPanel turns={turns} question={question} setQuestion={setQuestion} busy={busy || loadingHistory}
             selectedCount={availableSelection.length}
+            geminiConsent={restricted ? geminiConsent : undefined} setGeminiConsent={setGeminiConsent}
             options={persistent ? toolOptions : undefined} setOptions={setToolOptions} progress={progress}
             cancel={persistent && busy ? () => generation.current?.abort() : undefined}
             exportConversation={conversationId ? exportConversation : undefined} searchKeyword={searchKeyword}
-            ask={() => ask()} regenerate={() => ask(true)} clear={clear} showSources={showSources} notify={notify} />}
-        <EvidencePanel citations={citations} preview={preview} selectPreview={setPreview} documents={documents}
-          protectedPreview={persistent} />
+            ask={() => ask()} regenerate={() => ask(true)} clear={clear} showSources={showSources} notify={notify}
+            documents={documents} openPage={openPage} preview={preview} />}
+        </div>
+        <div className="workspace-evidence" id="workspace-evidence" hidden={!showEvidence && !expanded}>
+          {!tablet && showEvidence && <div className="evidence-resize" role="separator" aria-label="Resize evidence panel"
+            aria-controls="workspace-evidence" aria-orientation="vertical" aria-valuemin={30} aria-valuemax={56}
+            aria-valuenow={evidenceWidth} tabIndex={0} onPointerDown={startResize} onPointerMove={moveResize}
+            onLostPointerCapture={() => { drag.current = null }} onPointerUp={() => { drag.current = null }}
+            onPointerCancel={() => { drag.current = null }} onKeyDown={event => {
+              if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+              event.preventDefault()
+              resizeEvidence({ ArrowLeft: evidenceWidth + 2, ArrowRight: evidenceWidth - 2, Home: 30, End: 56 }[event.key])
+            }} />}
+          <EvidencePanel citations={citations} preview={preview} selectPreview={setPreview} documents={documents}
+            protectedPreview={persistent} collapsed={!showEvidence} expanded={expanded} setExpanded={value => {
+              setExpanded(value)
+              if (mobile && !value) setEvidenceOpen(false)
+            }} openPage={openPage} showPassage={view === 'chat'} />
+        </div>
       </main>
       {toast && <div className={`toast ${toast.error ? 'error' : ''}`} role={toast.error ? 'alert' : 'status'}>
         <span>{toast.message}</span><button type="button" className="icon-button" aria-label="Dismiss notification" onClick={() => setToast(null)}><X size={16} /></button>

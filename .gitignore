@@ -16,3 +16,5 @@ backend/data/
 *.dump
 *.faiss
 frontend/vercel.json
+
+/runtime_assets/

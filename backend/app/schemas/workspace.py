@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import BaseModel, Field, StrictBool, StringConstraints, model_validator
 
 
 class DocumentInfo(BaseModel):
@@ -26,6 +26,7 @@ class AskRequest(BaseModel):
     conversation_id: UUID | None = None
     regenerate: bool = False
     request_id: UUID | None = None
+    gemini_consent: StrictBool = False
     tool: Literal["auto", "search", "summary", "comparison", "questions", "keywords"] = "auto"
     summary_format: Literal["short", "detailed", "bullets", "sections", "takeaways"] = "short"
     page_from: int | None = Field(default=None, ge=1, le=300)

@@ -108,3 +108,33 @@ test('a rejected access token refreshes once and returns to sign in if the cooki
   await expect(request('/api/expired')).rejects.toThrow('Session expired')
   expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy()
 })
+
+
+test('changing conversations aborts an in-flight answer and ignores a late response', async () => {
+  let resolveStream
+  const late = new Promise(resolve => { resolveStream = resolve })
+  const fetcher = open('/chat/c1', url => {
+    if (url.endsWith('/refresh')) return reply(token)
+    if (url === '/health') return reply({ status: 'ok' })
+    if (url === '/api/documents') return reply([doc])
+    if (url === '/api/conversations') return reply([])
+    if (url === '/api/conversations/c1/messages') return reply([])
+    if (url === '/api/conversations/c2/messages') return reply([
+      { role: 'user', content: 'Second question', document_ids: [doc.id] },
+      { role: 'assistant', content: 'Second answer', citations: [] },
+    ])
+    if (url === '/api/chat/stream') return late
+  })
+  await screen.findByRole('checkbox', { name: 'Include sample.pdf in questions' })
+  fireEvent.change(screen.getByRole('textbox', { name: 'Ask about your PDFs' }), { target: { value: 'First question' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send question' }))
+  const [, options] = fetcher.mock.calls.find(([url]) => url === '/api/chat/stream')
+  window.history.pushState({}, '', '/chat/c2')
+  window.dispatchEvent(new PopStateEvent('popstate'))
+  await screen.findByText('Second answer')
+  expect(options.signal.aborted).toBe(true)
+  resolveStream(new Response('event: final\ndata: {"answer":"Late first answer","citations":[],"conversation_id":"c1"}\n\n'))
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(window.location.pathname).toBe('/chat/c2')
+  expect(screen.queryByText('Late first answer')).toBeNull()
+})
