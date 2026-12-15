@@ -1,9 +1,45 @@
 # AskMyDocs
 
-AskMyDocs is a private PDF search and cited question-answering workspace. [Live demonstration](https://askmydocs-production.vercel.app)
+[Open the live AskMyDocs demo](https://askmydocs-production.vercel.app). Workspace access requires an invitation. The educational demo is intended for eligible adults accessing it from India.
 
-The release runs on Vercel Python Functions with PostgreSQL, private Supabase Storage, local ONNX MiniLM embeddings, native FAISS and Tesseract OCR. Eligible users can upload PDFs, search their contents privately, and open exact cited pages. Gemini is opt-in and screened before any outbound request.
+Upload eligible PDFs, search for relevant passages, and open the exact cited page. Private search works without sending document content to Gemini.
 
-The live demo is invitation-only for eligible adults in India. Keep private or confidential material out of Gemini requests. The built-in screening is heuristic. Production and Preview share the app-level Gemini budget.
+## Features
 
-This branch is the proposed source snapshot for the live application plus the local audit fixes. The source snapshot omits private configuration and artifacts. The Linux release check prepares the pinned public model and OCR assets, uses a disposable PostgreSQL database, and runs synthetic backend and frontend tests. It does not contact Production or Gemini.
+- Invitation-only registration, rotating sessions, and account-scoped documents and conversations.
+- Multiple private PDF uploads with duplicate detection, text extraction and English OCR for scanned pages.
+- Semantic search with page citations and an interactive PDF reader. Switch between retrieved pages and the full document, zoom, or expand the reader. The viewer highlights excerpts when reliable text coordinates are available.
+- Optional streamed Gemini answers with citations, conversation history and Markdown, PDF and plain-text exports. Eligibility, consent, outbound screening and the shared quota determine whether Gemini can run. Private search remains available as a fallback.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser["React / Vite browser workspace"] --> API["FastAPI on Vercel Python Functions"]
+    Browser -->|"Scoped signed PDF upload"| Storage["Private Supabase Storage"]
+    API -->|"Verify, read and render PDFs"| Storage
+    API -->|"Accounts, sessions, vectors and quotas"| DB["Neon PostgreSQL"]
+    API --> Retrieval["PyMuPDF and Tesseract OCR / ONNX MiniLM / native FAISS"]
+    API -->|"Consent, screening and quota required"| Gemini["Gemini API"]
+```
+
+The browser and API share one HTTPS origin. PDFs are stored separately from account and conversation data. PostgreSQL holds the vectors used to rebuild FAISS after a cold start. The hosted application uses Vercel Hobby, Neon Free, Supabase Free and the Gemini API Free tier.
+
+## Setup and verification
+
+1. Install Python 3.12, Node.js 22 and npm. Use a disposable PostgreSQL 18 database for integration tests. Never use live credentials in the test environment.
+2. From the repository root, run `python -m pip install -r requirements.txt pytest==9.2.0`. For native OCR and semantic retrieval, follow the public asset download step in the [Linux workflow](.github/workflows/final-release.yml). It calls `scripts/prepare_function_assets.py` to validate the pinned MiniLM graph, tokenizer and English OCR data.
+3. Run `npm --prefix frontend ci`, `npm --prefix frontend test` and `npm --prefix frontend run build`. For the hosted build, set `VITE_DIRECT_SUPABASE_UPLOADS=1` before running the build. See [Vercel configuration](vercel.json) for the exact build command.
+4. For the disposable backend integration test, set `ASKMYDOCS_TEST_DATABASE_URL` to the disposable database and `ASKMYDOCS_DISPOSABLE_TEST=1`. Run the backend command from the [Linux workflow](.github/workflows/final-release.yml). It uses synthetic PDFs and isolates the Storage and Gemini provider calls.
+5. For a separate hosted instance, use the [Vercel FastAPI entry point](api/index.py), the [deployment configuration](vercel.json), and fresh credentials stored in the target environment. Use a private bucket, a scoped PostgreSQL role with strict TLS and a disposable schema for rehearsals. Apply Alembic only to your own database after reviewing the migration history. Keep credentials, invite tokens and PDFs out of Git.
+
+[Release CI](https://github.com/HariNaik-bit/AskMyDocs/actions/runs/49567480508) passed 70 native Linux backend tests using PostgreSQL 18, the frontend suite, and the Production build. Synthetic checks covered upload, OCR, stored-vector recovery, authentication, ownership, persistence and private search fallback. The release snapshot is [d24d9fa](https://github.com/HariNaik-bit/AskMyDocs/commit/d24d9fa2e346b5e9895488476c084046beeaf4d2).
+
+## Known limitations
+
+- The demo is for nonsensitive documents you have permission to use. If you opt in to Gemini, relevant screened excerpts and questions may be sent to Google under its [Gemini API terms](https://ai.google.dev/gemini-api/terms). Screening is heuristic, and answers and citations should be checked against the source.
+- English OCR quality depends on scan quality. Highlighting depends on reliable text coordinates. Cold starts and OCR can add latency.
+- Upload, storage and application quotas bound free-tier use. Gemini is capped at two calls per minute and ten per day across environments. When Gemini is unavailable, use cited private search.
+
+
+Historical phase notes and design documents are retained in the repository. Use this README and the Vercel configuration for the current release.
