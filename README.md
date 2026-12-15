@@ -6,6 +6,8 @@ Upload eligible PDFs, search for relevant passages, and open the exact cited pag
 
 ## Features
 
+The compact **Privacy & usage** notice and footer link open the full policy. Registration, PDF upload and Gemini opt-in show their disclosures directly where consent is requested.
+
 - Invitation-only registration, rotating sessions, and account-scoped documents and conversations.
 - Multiple private PDF uploads with duplicate detection, text extraction and English OCR for scanned pages.
 - Semantic search with page citations and an interactive PDF reader. Switch between retrieved pages and the full document, zoom, or expand the reader. The viewer highlights excerpts when reliable text coordinates are available.

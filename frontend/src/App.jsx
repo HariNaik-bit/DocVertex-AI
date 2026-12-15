@@ -1,5 +1,5 @@
 import { Files, LogOut, Moon, Sun, UserRound } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { logout, observeSession, refreshSession } from './services/api'
 import { AuthForm, Landing, Link, Settings } from './pages/Account'
 import Dashboard from './pages/Dashboard'
@@ -10,6 +10,7 @@ import './account.css'
 
 export default function App() {
   const restricted = useRelease()
+  const noticeRef = useRef(null)
   const [path, setPath] = useState(window.location.pathname)
   const [theme, setTheme] = useState(() => localStorage.getItem('askmydocs-theme') ?? 'light')
   const [user, setUser] = useState(null)
@@ -45,7 +46,7 @@ export default function App() {
   } else content = <Workspace key={user.id} persistent path={path} navigate={navigate} />
 
   return <div className="app" data-theme={theme}>
-    {restricted && <ReleaseNotice />}
+    {restricted && <ReleaseNotice noticeRef={noticeRef} />}
     <header className="topbar">
       <div className="topbar-inner authenticated-bar">
         <Link to={user ? '/dashboard' : '/'} navigate={navigate} className="brand"><span className="brand-mark"><Files size={20} /></span>AskMyDocs</Link>
@@ -74,5 +75,14 @@ export default function App() {
     </header>
     {menuError && <p className="inline-error" role="alert">{menuError}</p>}
     {user && !publicRoute ? <ConsentBoundary user={user}>{content}</ConsentBoundary> : content}
+    {restricted && <footer className="release-footer">
+      <a href="#privacy-usage" onClick={event => {
+        const notice = noticeRef.current
+        if (!notice) return
+        event.preventDefault()
+        notice.open = true
+        notice.querySelector('summary')?.focus()
+      }}>Privacy &amp; Usage</a>
+    </footer>}
   </div>
 }

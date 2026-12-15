@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { ReleaseGate, ReleaseNotice, useRelease, Declarations, declarationsPayload } from '../src/ReleaseAccess'
 import { AuthForm } from '../src/pages/Account'
 import { authRequest } from '../src/services/api'
@@ -30,9 +30,13 @@ test('production displays privacy and requires invitation plus all consent decla
   render(<ReleaseGate><RestrictedSignup /></ReleaseGate>)
   const invitation=await screen.findByLabelText('Invitation')
   expect(invitation.required).toBe(true)
-  const notice = screen.getByRole("complementary", { name: "Adult developer demonstration in India" })
-  expect(notice.textContent).toContain("human reviewers")
-  expect(screen.getByRole("link", { name: "Read Gemini API terms" }).getAttribute("href")).toBe("https://aistudio.google.com/docs/terms")
+  const notice = screen.getByRole('complementary', { name: 'Privacy and eligibility' })
+  expect(notice.querySelector('details').open).toBe(false)
+  expect(within(notice).getByText(/Developer demo for adults in India only/)).toBeTruthy()
+  const form = invitation.closest('form')
+  expect(within(form).getByText(/human reviewers may read them/)).toBeTruthy()
+  expect(within(form).getByRole('link', { name: 'Read Gemini API terms' }).getAttribute('href')).toBe('https://aistudio.google.com/docs/terms')
+  expect(within(form).getByRole('checkbox', { name: /I consent to Gemini/ }).getAttribute('aria-describedby')).toBe('release-gemini-disclosure')
   const boxes=screen.getAllByRole('checkbox')
   expect(boxes).toHaveLength(4)
   for(const box of boxes) { expect(box.required).toBe(true);fireEvent.click(box) }
@@ -51,4 +55,16 @@ test('unchecked declarations are explicit false values', () => {
   const data=declarationsPayload(screen.getByLabelText('Invitation').closest('form'))
   expect(data.adult).toBe(false)
   expect(data.consent).toBe(false)
+})
+
+test('privacy notice uses a compact disclosure with the complete policy in its details', () => {
+  render(<ReleaseNotice />)
+  const details = screen.getByRole('complementary').querySelector('details')
+  expect(details.open).toBe(false)
+  expect(details.querySelector('summary').textContent).toMatch(/nonsensitive PDFs.*Google may use or review/)
+  details.open = true
+  expect(screen.getByRole('heading', { name: 'Adult developer demonstration in India' })).toBeTruthy()
+  expect(screen.getByText(/human reviewers may read them/)).toBeTruthy()
+  expect(screen.getByText(/operator review and an invitation/)).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Read Gemini API terms' })).toBeTruthy()
 })
