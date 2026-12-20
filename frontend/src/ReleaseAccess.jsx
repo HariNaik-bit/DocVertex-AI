@@ -1,12 +1,13 @@
 import { ChevronDown, ShieldCheck } from 'lucide-react'
 import { createContext, useContext, useEffect, useState } from 'react'
+import { PRODUCT_NAME } from './brand'
 import { request } from './services/api'
 
 const Policy = createContext(false)
 export const useRelease = () => useContext(Policy)
 
 const geminiTerms = 'https://aistudio.google.com/docs/terms'
-const geminiDisclosure = 'If you opt in for a request, relevant excerpts, questions and recent questions may be sent to Gemini. Google may use free-tier inputs and responses to improve its products, and human reviewers may read them. Private storage controls access within AskMyDocs.'
+const geminiDisclosure = 'If you opt in for a request, relevant excerpts, questions and recent questions may be sent to Gemini. Google may use free-tier inputs and responses to improve its products, and human reviewers may read them. Private storage controls access within ' + PRODUCT_NAME + '.'
 
 function GeminiTermsLink() {
   return <a href={geminiTerms} target="_blank" rel="noreferrer">Read Gemini API terms</a>
@@ -17,7 +18,7 @@ export function ReleaseNotice({ noticeRef }) {
     <details className="release-notice-inner" id="privacy-usage" ref={noticeRef}>
       <summary className="release-notice-summary">
         <ShieldCheck size={17} aria-hidden="true" />
-        <span className="release-notice-warning">Developer demo for adults in India only. Use nonsensitive PDFs. Google may use or review content sent to Gemini.</span>
+        <span className="release-notice-warning">{PRODUCT_NAME} · Developer demo for adults in India only. Use nonsensitive PDFs. Google may use or review content sent to Gemini.</span>
         <span className="release-notice-toggle">Privacy &amp; usage <ChevronDown size={15} aria-hidden="true" /></span>
       </summary>
       <div className="release-notice-copy">
@@ -39,7 +40,7 @@ export function Declarations() {
         autoComplete="off" aria-describedby="release-invitation-help" />
     </label>
     <p className="muted field-note" id="release-invitation-help">
-      Paste the one-time token the AskMyDocs operator sent you. It is valid for 24 hours and only works with the email address it was issued to.
+      Paste the one-time token the {PRODUCT_NAME} operator sent you. It is valid for 24 hours and only works with the email address it was issued to.
     </p>
     <label className="release-declaration"><input type="checkbox" name="adult" required /><span>I am at least 18 years old.</span></label>
     <label className="release-declaration"><input type="checkbox" name="india" required /><span>I am accessing this developer demonstration from India.</span></label>
@@ -68,8 +69,9 @@ export function ReleaseGate({ children }) {
     }).catch(() => { if (live) setFailed(true) })
     return () => { live = false }
   }, [])
-  if (failed) return <main><p role="alert">The access policy could not be verified. Reload to retry.</p></main>
-  if (state === null) return <main><p role="status">Checking access policy…</p></main>
+  if (failed) return <main className="release-status"><p role="alert">The access policy could not be verified.</p>
+    <button type="button" onClick={() => window.location.reload()}>Reload to retry</button></main>
+  if (state === null) return <main className="release-status"><p role="status">Checking the {PRODUCT_NAME} access policy…</p></main>
   return <Policy.Provider value={state}>{children}</Policy.Provider>
 }
 

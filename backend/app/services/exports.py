@@ -4,12 +4,13 @@ import re
 
 import pymupdf
 
+from app.core.branding import EXPORT_BASENAME, PRODUCT_NAME
 from app.services.pdf import PDF_LOCK
 
 
 def export_filename(title, extension):
     slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", title).strip("-_")[:75]
-    return f"conversation-{slug or 'export'}.{extension}"
+    return f"{EXPORT_BASENAME}-{slug or 'export'}.{extension}"
 
 
 def export_text(title, date, messages, markdown=False):
@@ -18,7 +19,7 @@ def export_text(title, date, messages, markdown=False):
 
     start = "# " if markdown else ""
     sub = "## " if markdown else ""
-    lines = [start + safe(title), f"Exported {date}", ""]
+    lines = [start + safe(f"{PRODUCT_NAME} — {title}"), f"Exported {date}", ""]
     for message in messages:
         lines.extend([sub + ("Question" if message.role == "user" else "Answer"), "", safe(message.content), ""])
         for item in message.citations:
@@ -28,7 +29,7 @@ def export_text(title, date, messages, markdown=False):
 
 
 def export_pdf(title, date, messages):
-    pieces = [f"<h1>{escape(title)}</h1>", f"<p>Exported {escape(date)}</p>"]
+    pieces = [f"<h1>{PRODUCT_NAME} — {escape(title)}</h1>", f"<p>Exported {escape(date)}</p>"]
     for message in messages:
         label = "Question" if message.role == "user" else "Answer"
         pieces.append(f"<h2>{label}</h2>")

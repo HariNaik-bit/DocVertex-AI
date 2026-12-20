@@ -1,8 +1,27 @@
-# Progress
+# DocVertex AI progress
+
+## Final release verification
+
+- Preserved the existing infrastructure and staged only the DocVertex AI redesign, branding, release tests and documentation. The public site is healthy at dpl_5suoYQBZDrsKJPWyjHRrToSyEnwJ. Keep this immutable deployment for rollback.
+- Local verification passed 31 frontend tests, the Vercel-configured build, and 214 backend tests, including the native onboarding and opt-in embedding paths. The native path exercised OCR, ONNX MiniLM, FAISS and recovered vectors. The protected Preview and candidate Linux CI are separate from Production. The CI trigger awaits approved GitHub push. [Release checkpoint](docs/docvertex-release.md)
+
+## Local DocVertex AI rebrand
+
+- Updated the verified redesign with DocVertex AI, the official tagline and slogan, a document-and-vertices mark in light and dark variants, a favicon, and Open Graph metadata. The new Markdown, text, and PDF exports include the product name in their headings and filenames.
+- All 31 frontend regressions, the production build, and the backend export regression passed. The 72 local Chrome checks across desktop, tablet, and mobile in both themes found zero automated accessibility issues, horizontal overflow, or outdated visible branding.
+- Exact-name public product and GitHub searches found no matching product or repository. The .com registry returned a registration for the matching domain. The .in registry returned no record, and the .ai and .io lookups were inconclusive. [Verisign .com record](https://rdap.verisign.com/com/v1/domain/docvertex.com)
+- Google’s registered VERTEX AI mark is a potential naming conflict in related software. No exact DocVertex mark surfaced in the indexed results reviewed. This was a preliminary check. The local release candidate awaits approval before public rollout. [US registration notice](https://uspto.report/TM/90718213/ERO20250107101352/) · [Google Cloud RAG documentation](https://docs.cloud.google.com/vertex-ai/docs/release-notes?hl=en)
+
+## Earlier local branding checkpoint
+
+- Applied the earlier candidate name, tagline, connected-document SVG mark, favicon and social card to the verified redesign. The API documentation title and new Markdown, text and PDF exports use the new branding. Existing GitHub and production addresses, authentication identifiers, stored data and integrations remain in service.
+- The production frontend build and all 31 frontend tests passed. A backend export regression verified branded headings and filenames across all three formats while preserving citations and escaping. The 72 Chrome checks covered 12 screens and states on desktop, tablet and mobile in both themes, with zero automated accessibility findings, horizontal overflow or legacy names in rendered application text.
+- The local browser preview used synthetic documents and simulated service responses. The public rollout awaits approval.
+- The earlier candidate had overlapping uses in document software and healthcare, including a published UK application covering AI and document software. [Document product](https://docnexus.com/en-US) · [UK IPO journal entry](https://www.ipo.gov.uk/tm/t-tmj/tm-journals/2026-039/UK00004442820.html) · [Healthcare product](https://www.docnexus.ai/)
 
 ## 2026-12-15 · Futuristic AI Document Workspace
 
-- Released frontend [e6cc287](https://github.com/HariNaik-bit/AskMyDocs/commit/e6cc287358dd3a1dd94a3a91c21591dc798cb54d) from the verified 1f3ecef baseline to [AskMyDocs Production](https://askmydocs-production.vercel.app). Only six frontend source files changed in the deployment manifest. The existing backend, pinned runtime assets and free-tier configuration were unchanged.
+- Released frontend [e6cc287](https://github.com/HariNaik-bit/AskMyDocs/commit/e6cc287358dd3a1dd94a3a91c21591dc798cb54d) from the verified 1f3ecef baseline to [production demo](https://askmydocs-production.vercel.app). Only six frontend source files changed in the deployment manifest. The existing backend, pinned runtime assets and free-tier configuration were unchanged.
 - All 27 frontend tests passed across 11 files. The Production build used VITE_DIRECT_SUPABASE_UPLOADS=1. The deployed JS and CSS filenames matched that build.
 - Verified the landing page, login, registration, dashboard, documents, chat, settings and PDF reader at 1440 and 390 pixels in both themes. The 32 browser checks used the live site and real release policy. Private views used synthetic responses in the browser. Reader checks covered resizing on desktop and both page navigation modes.
 - Health and readiness returned HTTP 200. The restricted release policy was active. Signed-out access to the dashboard, documents, conversations and profile APIs returned HTTP 401. The signed-out dashboard route showed sign-in. No live account, upload or Gemini generation was used.

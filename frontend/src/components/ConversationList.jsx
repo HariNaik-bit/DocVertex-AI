@@ -16,10 +16,10 @@ export default function ConversationList({ conversations, selected, disabled, op
           <button className="button secondary" type="submit" disabled={!title.trim()}>Save</button>
           <button className="button text-button" type="button" onClick={() => setEditing(null)}>Cancel</button>
         </form> : <>
-          <button type="button" className="conversation-title" title={item.title} disabled={disabled} onClick={() => open(item.id)}>{item.title}</button>
-          <button type="button" className="icon-button" aria-label={`Rename ${item.title}`} disabled={disabled}
+          <button type="button" className="conversation-title" aria-current={selected === item.id ? "true" : undefined} title={item.title} disabled={disabled} onClick={() => open(item.id)}>{item.title}</button>
+          <button type="button" className="icon-button" title="Rename conversation" aria-label={`Rename ${item.title}`} disabled={disabled}
             onClick={() => { setEditing(item.id); setTitle(item.title) }}><Pencil size={15} /></button>
-          <button type="button" className="icon-button delete" aria-label={`Delete ${item.title}`} disabled={disabled} onClick={() => remove(item.id)}><Trash2 size={15} /></button>
+          <button type="button" className="icon-button delete" title="Delete conversation" aria-label={`Delete ${item.title}`} disabled={disabled} onClick={() => remove(item.id)}><Trash2 size={15} /></button>
         </>}
       </li>)}
     </ul>

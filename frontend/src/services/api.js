@@ -199,7 +199,7 @@ async function uploadDirectPdf(file, onStatus, eligibleDocuments) {
     xhr.open('PUT', ticket.upload_url)
     xhr.setRequestHeader('Content-Type', 'application/pdf')
     xhr.timeout = 300000
-    // The URL is an upload capability. Do not attach the AskMyDocs bearer token or cookies.
+    // The URL is an upload capability. Do not attach the application's bearer token or cookies.
     xhr.upload.onprogress = event => {
       if (event.lengthComputable && event.total > 0) {
         onStatus({ stage: 'uploading', progress: Math.floor(event.loaded * 100 / event.total) })

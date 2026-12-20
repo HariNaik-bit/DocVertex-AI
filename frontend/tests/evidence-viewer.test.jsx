@@ -109,3 +109,22 @@ test('a citation from an older chat answer opens that answer’s matches', () =>
   fireEvent.click(screen.getByRole('button', { name: 'Open page 8' }))
   expect(openPage).toHaveBeenCalledExactlyOnceWith(older[1], older)
 })
+
+test('retries a failed protected PDF page with the same excerpt', async () => {
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(Response.json({ detail: 'Preview unavailable' }, { status: 503 }))
+    .mockResolvedValueOnce(new Response(new Blob(['sample'], { type: 'image/png' })))
+  vi.stubGlobal('fetch', fetcher)
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL() { return 'blob:retry-fixture' }
+    static revokeObjectURL() {}
+  })
+  render(<EvidencePanel citations={[source]} preview={source} selectPreview={vi.fn()} documents={[document]}
+    protectedPreview openPage={vi.fn()} />)
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Retry page' }))
+  expect(await screen.findByRole('img', { name: 'Field guide.pdf, page 4' })).toBeTruthy()
+  expect(fetcher).toHaveBeenCalledTimes(2)
+  expect(fetcher.mock.calls[1][0]).toBe('/api/documents/synthetic-doc/pages/4/evidence')
+  expect(JSON.parse(fetcher.mock.calls[1][1].body).excerpt).toBe('A mesh network routes traffic between nearby nodes.')
+})

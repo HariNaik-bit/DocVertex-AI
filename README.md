@@ -1,26 +1,30 @@
-# AskMyDocs
+# DocVertex AI — Intelligent Document Assistant Using Retrieval-Augmented Generation (RAG).
 
-[Open the live AskMyDocs demo](https://askmydocs-production.vercel.app). Workspace access requires an invitation. The educational demo is intended for eligible adults accessing it from India.
+**Where documents meet intelligence.**
+
+Upload. Explore. Understand.
+
+[Open the current hosted demo](https://askmydocs-production.vercel.app). Workspace access requires an invitation. The educational demo is intended for eligible adults accessing it from India.
 
 Upload eligible PDFs, search for relevant passages, and open the exact cited page. Private search works without sending document content to Gemini.
 
 ## Workspace tour
 
-![AskMyDocs landing page in dark mode](docs/screenshots/workspace-1440-dark-landing.png)
+![DocVertex AI landing page in dark mode](docs/screenshots/docvertex-ai-landing-dark.jpg)
 
 Search by meaning, select an excerpt, then use **Matched pages** to move between results or **All pages** to read the surrounding context.
 
-![A search for rainwater with two matching passages and a PDF preview](docs/screenshots/workspace-1440-light-reader.png)
+![A search for rainwater with two matching passages and a PDF preview](docs/screenshots/docvertex-ai-semantic-search-light.jpg)
 
 | Chat with sources | Mobile dashboard |
 | --- | --- |
-| ![A saved conversation with a citation and Gemini opt-in unchecked](docs/screenshots/workspace-1440-dark-chat.png) | <img src="docs/screenshots/workspace-390-light-dashboard.png" width="200" alt="Recent PDFs and conversations on a phone"> |
+| ![A saved conversation with a citation and Gemini opt-in unchecked](docs/screenshots/docvertex-ai-chat-dark.jpg) | <img src="docs/screenshots/docvertex-ai-dashboard-mobile.jpg" width="200" alt="Recent PDFs and conversations on a phone"> |
 
-These screenshots show the deployed interface. The private views use synthetic browser responses, a sample reader profile and an illustrated example page. No user documents or account data appear here.
+These screenshots show the local DocVertex AI rebrand. The workspace views use a synthetic account, sample PDFs and simulated service responses.
 
 ## Features
 
-The compact **Privacy & usage** notice and footer link open the full policy. Registration, PDF upload and Gemini opt-in show their disclosures directly where consent is requested.
+The **Privacy & usage** notice and workspace footer open the full policy. Registration, PDF upload and Gemini opt-in show their disclosures directly where consent is requested.
 
 - Invitation-only registration, rotating sessions, and account-scoped documents and conversations.
 - Multiple private PDF uploads with duplicate detection, text extraction and English OCR for scanned pages.
@@ -50,6 +54,10 @@ The browser and API share one HTTPS origin. PDFs are stored separately from acco
 5. For a separate hosted instance, use the [Vercel FastAPI entry point](api/index.py), the [deployment configuration](vercel.json), and fresh credentials stored in the target environment. Use a private bucket, a scoped PostgreSQL role with strict TLS and a disposable schema for rehearsals. Apply Alembic only to your own database after reviewing the migration history. Keep credentials, invite tokens and PDFs out of Git.
 
 [Release CI](https://github.com/HariNaik-bit/AskMyDocs/actions/runs/49567480508) passed 70 native Linux backend tests using PostgreSQL 18, the frontend suite, and the Production build. Synthetic checks covered upload, OCR, stored-vector recovery, authentication, ownership, persistence and private search fallback. The release snapshot is [d24d9fa](https://github.com/HariNaik-bit/AskMyDocs/commit/d24d9fa2e346b5e9895488476c084046beeaf4d2).
+
+## Release verification
+
+The local DocVertex AI release checkpoint records the smoke tests, protected preview, Linux CI and production rollback gates. [Release checklist](docs/docvertex-release.md)
 
 ## Known limitations
 

@@ -31,6 +31,7 @@ export default function ContentSearch({ selected, showSources, openPage, documen
 
   return <section className="panel content-search">
     <div className="panel-title"><Search size={18} /><h2>Search documents</h2></div>
+    <p className="search-intro muted">Find passages by meaning across your indexed PDFs. Open a match to see its page.</p>
     <form onSubmit={search}>
       <label className="field">Search by meaning<textarea value={query} maxLength={2000} rows={3}
         onChange={event => setQuery(event.target.value)} placeholder="What do you want to find?" required /></label>
@@ -38,6 +39,9 @@ export default function ContentSearch({ selected, showSources, openPage, documen
         onChange={event => setWithinSelection(event.target.checked)} /> Search selected PDFs only</label>
       <button className="button primary" disabled={busy || !query.trim() || (withinSelection && !selected.length)}>{busy ? 'Searching…' : 'Search'}</button>
     </form>
+    {busy && <div className="loading" role="status">Looking for matching passages…<div /><div /></div>}
+    {!busy && !message && <div className="search-empty"><Search size={22} /><h3>Search your PDFs</h3>
+      <p className="muted">Try a topic, phrase or question. Matches appear here with page numbers.</p></div>}
     {message && <p className={message.error ? 'inline-error search-summary' : 'search-summary'} role={message.error ? 'alert' : 'status'}>{message.text}</p>}
     {!message?.error && <CitationList citations={results} documents={documents} openPage={source => openPage(source, results)} preview={preview} />}
   </section>

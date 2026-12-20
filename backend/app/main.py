@@ -13,6 +13,7 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api import auth, conversations, documents
+from app.core.branding import PRODUCT_NAME
 from app.core.config import Settings
 from app.core.preview_health_host import PreviewHealthHostMiddleware, deployment_health_host
 from app.core.security import load_secret, passwords
@@ -72,7 +73,7 @@ def create_app(settings: Settings | None = None, *, encoder=None, generator=None
             if factory is not None:
                 factory.kw["bind"].dispose()
 
-    app = FastAPI(title="AskMyDocs", version="1.0.0rc1", lifespan=lifespan)
+    app = FastAPI(title=PRODUCT_NAME, version="1.0.0rc1", lifespan=lifespan)
     health_host = deployment_health_host(production=settings.vercel_production) if settings.hosted else None
     if health_host:
         app.add_middleware(PreviewHealthHostMiddleware, allowed_hosts=settings.trusted_hosts,

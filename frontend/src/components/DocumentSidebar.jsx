@@ -11,7 +11,7 @@ const stageLabels = {
   indexing: 'Building search index',
 }
 
-export default function DocumentSidebar({ documents, selected, toggle, selectAll, preview, remove, upload, uploadState, showMetadata, requireDeclaration = false }) {
+export default function DocumentSidebar({ documents, selected, toggle, selectAll, preview, remove, upload, uploadState, showMetadata, loading = false, requireDeclaration = false }) {
   const picker = useRef(null)
   const [filter, setFilter] = useState('')
   const [dragging, setDragging] = useState(false)
@@ -66,7 +66,7 @@ export default function DocumentSidebar({ documents, selected, toggle, selectAll
       </div>
       {uploadState && (
         <div className="upload-progress" role="status">
-          <div>{stageLabels[uploadState.stage] ?? 'Processing'} · {uploadState.current} of {uploadState.total}</div>
+          <div className="upload-stage">{stageLabels[uploadState.stage] ?? 'Processing'} · {uploadState.current} of {uploadState.total}</div>
           <progress aria-label={uploadState.stage === 'uploading' ? 'Upload progress' : 'PDF processing'} max={100} value={uploadState.stage === 'uploading' ? uploadState.progress : undefined} />
           <small>{uploadState.name}</small>
           {uploadState.stage === 'embedding' && <small>The first PDF may need time to load the embedding model.</small>}
@@ -74,7 +74,8 @@ export default function DocumentSidebar({ documents, selected, toggle, selectAll
       )}
       <label className="filter"><Search size={16} /><input placeholder="Search uploaded documents..." aria-label="Search uploaded documents" value={filter} onChange={event => setFilter(event.target.value)} /></label>
       {documents.length > 0 && <label className="scope"><input type="checkbox" checked={allSelected} onChange={event => selectAll(event.target.checked)} /> Select all documents</label>}
-      {visible.length === 0 && <p className="muted sidebar-empty">{documents.length ? 'No PDFs match your search.' : 'Your uploaded PDFs will appear here.'}</p>}
+      {loading && <div className="loading" role="status">Loading library…<div /><div /></div>}
+      {!loading && visible.length === 0 && <p className="muted sidebar-empty">{documents.length ? 'No PDFs match your search.' : 'Your uploaded PDFs will appear here.'}</p>}
       <ul className="document-list">
         {visible.map(doc => (
           <li key={doc.id} className="document">

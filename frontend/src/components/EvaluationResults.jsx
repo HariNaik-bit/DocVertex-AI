@@ -17,9 +17,9 @@ export default function EvaluationResults() {
   const baseline = snapshots.slice(0, selected).findLast(item =>
     item.mode === report.mode && item.dataset === report.dataset)
   const metrics = report.summary
-  return <section className="panel stat" aria-labelledby="evaluation-heading">
+  return <section className="panel evaluation-card" aria-labelledby="evaluation-heading">
     <h2 id="evaluation-heading">Synthetic evaluation</h2>
-    <label>Evaluation run <select value={selected} onChange={event => setSelected(Number(event.target.value))}>
+    <label className="field">Evaluation run <select value={selected} onChange={event => setSelected(Number(event.target.value))}>
       {snapshots.map((item, index) => <option key={`${item.mode}-${item.revision}`} value={index}>
         {modes[item.mode]} · {runLabel(item)}
       </option>)}
@@ -27,10 +27,14 @@ export default function EvaluationResults() {
     <p>{report.date.slice(0, 10)} · {report.dataset} · {report.model}</p>
     <p>{metrics.n} of {metrics.selected} questions evaluated ({percent(metrics.completion)})</p>
     {metrics.completion < 1 && <p>Incomplete run · strict success across selected cases {percent(metrics.strict_all_selected)}</p>}
-    <p>Strict fact matching {percent(metrics.strict_accuracy)} · Partial credit {percent(metrics.partial_credit)}</p>
-    <p>Citation correctness {percent(metrics.citation_correctness)} · Citation completeness {percent(metrics.citation_completeness)}</p>
-    <p>Correct abstention {percent(metrics.abstention_accuracy)} · Unsupported claim rate {percent(metrics.unsupported_claim_rate)}</p>
-    <p>Mean response {ms(metrics.latency?.mean)} · P95 {ms(metrics.latency?.p95)}</p>
+    <dl className="metric-table">
+      {[
+        ['Strict fact matching', percent(metrics.strict_accuracy)], ['Partial credit', percent(metrics.partial_credit)],
+        ['Citation correctness', percent(metrics.citation_correctness)], ['Citation completeness', percent(metrics.citation_completeness)],
+        ['Correct abstention', percent(metrics.abstention_accuracy)], ['Unsupported claim rate', percent(metrics.unsupported_claim_rate)],
+        ['Mean response', ms(metrics.latency?.mean)], ['P95 response', ms(metrics.latency?.p95)],
+      ].map(([label, value]) => <div key={label}><dt>{label}</dt>{' '}<dd>{value}</dd></div>)}
+    </dl>
     {baseline && baseline !== report && <p>
       Baseline mean {ms(baseline.summary.latency?.mean)} · P95 {ms(baseline.summary.latency?.p95)} · {baseline.summary.n} evaluated
     </p>}

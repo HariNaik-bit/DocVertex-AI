@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleCheck, Files, Moon, PanelLeft, PanelRight, Sun, X } from 'lucide-react'
+import { CircleCheck, Moon, PanelLeft, PanelRight, Sun, X } from 'lucide-react'
+import { EXPORT_BASENAME, PRODUCT_NAME } from '../brand'
+import { BrandMark } from '../components/DocumentArt'
+import ConfirmDialog from '../components/ConfirmDialog'
 import ChatPanel from '../components/ChatPanel'
 import DocumentSidebar from '../components/DocumentSidebar'
 import EvidencePanel from '../components/EvidencePanel'
@@ -35,7 +38,7 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
   const [evidenceWidth, setEvidenceWidth] = useState(40)
   const grid = useRef(null)
   const drag = useRef(null)
-  const showLibrary = libraryOpen ?? !tablet
+  const showLibrary = libraryOpen ?? (!tablet || view === 'documents')
   const showEvidence = evidenceOpen ?? !mobile
 
   useEffect(() => {
@@ -52,6 +55,8 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
       mobileQuery?.removeEventListener?.('change', synchronize)
     }
   }, [])
+  const [confirmation, setConfirmation] = useState(null)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [toast, setToast] = useState(null)
   const [status, setStatus] = useState('Connecting…')
   const [theme, setTheme] = useState(() => localStorage.getItem('askmydocs-theme') ?? 'light')
@@ -73,7 +78,7 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
       })
       .catch(() => { if (!controller.signal.aborted) setStatus('API unavailable') })
     return () => controller.abort()
-  }, [])
+  }, [loadAttempt])
 
   useEffect(() => {
     if (!persistent || view !== 'chat') return
@@ -177,7 +182,6 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
   }
 
   async function remove(doc) {
-    if (!window.confirm(`Remove ${doc.name} from this workspace?`)) return
     try {
       await request(`/api/documents/${doc.id}`, { method: 'DELETE' })
       setDocuments(items => items.filter(item => item.id !== doc.id))
@@ -284,11 +288,17 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
 
   async function exportConversation(format) {
     try {
-      const blob = await requestBlob(`/api/conversations/${conversationId}/export?format=${format}`)
+      let filename = EXPORT_BASENAME + '.' + format
+      const blob = await requestBlob('/api/conversations/' + conversationId + '/export?format=' + format, undefined, {
+        readHeaders: headers => {
+          const name = headers.get('Content-Disposition')?.match(/^attachment; filename="([\w-]{1,100}\.(?:md|txt|pdf))"$/)?.[1]
+          if (name?.startsWith(EXPORT_BASENAME + '-') && name.endsWith('.' + format)) filename = name
+        },
+      })
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `conversation.${format}`
+      link.download = filename
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch (error) {
@@ -310,7 +320,6 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
 
   async function clear() {
     if (persistent && conversationId) {
-      if (!window.confirm('Clear all messages from this conversation?')) return
       try {
         await request(`/api/conversations/${conversationId}/messages`, { method: 'DELETE' })
       } catch (error) {
@@ -327,7 +336,7 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
     <div className={persistent ? undefined : 'app'} data-theme={persistent ? undefined : theme}>
       {!persistent && <header className="topbar">
         <div className="topbar-inner">
-          <div className="brand"><span className="brand-mark"><Files size={20} /></span> AskMyDocs</div>
+          <div className="brand"><span className="brand-mark"><BrandMark /></span> {PRODUCT_NAME}</div>
           <div className="flex items-center gap-3">
             <span className="status" role="status">{status === 'API connected' && <CircleCheck size={15} />}{status}</span>
             <button type="button" className="icon-button" aria-label={`Use ${theme === 'light' ? 'dark' : 'light'} mode`} onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>
@@ -336,9 +345,11 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
           </div>
         </div>
       </header>}
-      <main ref={grid} className="workspace" data-library={showLibrary} data-evidence={showEvidence}
+      <main ref={grid} className="workspace" data-view={view} data-library={showLibrary} data-evidence={showEvidence}
         style={{ '--evidence-width': evidenceWidth + '%' }}>
-        <div className="workspace-layout-tools" aria-label="Workspace panels">
+        <div className="workspace-layout-tools">
+          <h1>{view === 'documents' ? 'Documents' : 'Document chat'}</h1>
+          <div className="actions" role="group" aria-label="Workspace panels">
           <button className="button secondary" type="button" aria-expanded={showLibrary} aria-controls="workspace-library"
             onClick={() => setLibraryOpen(!showLibrary)}><PanelLeft size={16} /> Library</button>
           <button className="button secondary" type="button" aria-expanded={showEvidence} aria-controls="workspace-evidence"
@@ -346,9 +357,20 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
               if (mobile && preview && !showEvidence) setExpanded(true)
               setEvidenceOpen(!showEvidence)
             }}><PanelRight size={16} /> Evidence</button>
+          </div>
+          {status === 'API unavailable' && <div className="workspace-error">
+            <p className="inline-error" role="alert">The workspace could not load your library.</p>
+            <button type="button" className="button secondary" onClick={() => {
+              setStatus('Connecting…')
+              setLoadAttempt(attempt => attempt + 1)
+            }}>Retry library</button>
+          </div>}
         </div>
         <div className="workspace-library" id="workspace-library" hidden={!showLibrary}>
-          <DocumentSidebar documents={documents} selected={availableSelection} upload={upload} uploadState={uploadState} remove={remove}
+          <DocumentSidebar documents={documents} selected={availableSelection} upload={upload} uploadState={uploadState} loading={status === 'Connecting…'} remove={doc => setConfirmation({
+            title: 'Remove PDF?', description: doc.name + ' will be removed from your library and excluded from future searches.',
+            action: 'Remove PDF', run: () => remove(doc),
+          })}
           showMetadata={view === 'documents'} requireDeclaration={restricted}
           preview={doc => openPage({ document_id: doc.id, document_name: doc.name, page: 1 })}
           toggle={id => setSelected(ids => ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id])}
@@ -362,12 +384,13 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
             rename={(id, title) => conversationAction(() => request(`/api/conversations/${id}`, {
               method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title }),
             }))}
-            remove={id => {
-              if (window.confirm('Delete this conversation and its messages?')) conversationAction(async () => {
+            remove={id => setConfirmation({
+              title: 'Delete conversation?', description: 'This also deletes the messages in the conversation.',
+              action: 'Delete conversation', run: () => conversationAction(async () => {
                 await request(`/api/conversations/${id}`, { method: 'DELETE' })
                 if (id === conversationId) navigate('/chat')
-              })
-            }} />}
+              }),
+            })} />}
         </div>
         <div className="workspace-center">
         {view === 'documents' ? <ContentSearch selected={availableSelection} showSources={showSources}
@@ -378,7 +401,11 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
             options={persistent ? toolOptions : undefined} setOptions={setToolOptions} progress={progress}
             cancel={persistent && busy ? () => generation.current?.abort() : undefined}
             exportConversation={conversationId ? exportConversation : undefined} searchKeyword={searchKeyword}
-            ask={() => ask()} regenerate={() => ask(true)} clear={clear} showSources={showSources} notify={notify}
+            ask={() => ask()} regenerate={() => ask(true)} clear={() => {
+              if (!persistent || !conversationId) { clear(); return }
+              setConfirmation({ title: 'Clear chat?', description: 'The conversation stays in your history. Its messages will be deleted.',
+                action: 'Clear messages', run: clear })
+            }} showSources={showSources} notify={notify}
             documents={documents} openPage={openPage} preview={preview} />}
         </div>
         <div className="workspace-evidence" id="workspace-evidence" hidden={!showEvidence && !expanded}>
@@ -398,6 +425,10 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
             }} openPage={openPage} showPassage={view === 'chat'} />
         </div>
       </main>
+      {confirmation && <ConfirmDialog {...confirmation} cancel={() => setConfirmation(null)} confirm={() => {
+        setConfirmation(null)
+        confirmation.run()
+      }} />}
       {toast && <div className={`toast ${toast.error ? 'error' : ''}`} role={toast.error ? 'alert' : 'status'}>
         <span>{toast.message}</span><button type="button" className="icon-button" aria-label="Dismiss notification" onClick={() => setToast(null)}><X size={16} /></button>
       </div>}

@@ -1,4 +1,5 @@
 import { ArrowUp, BookOpen, Copy, FileSearch, ListChecks, RotateCw, Sparkles, Trash2 } from 'lucide-react'
+import { PRODUCT_NAME } from '../brand'
 import Markdown from 'react-markdown'
 import AiControls from './AiControls'
 import CitationList from './CitationList'
@@ -23,19 +24,19 @@ export default function ChatPanel({ turns, question, setQuestion, ask, regenerat
   return (
     <section className="panel chat" aria-label="Document chat">
       <div className="panel-title">
-        <Sparkles size={18} /><h2>Document chat</h2>
-        {exportConversation && <label>Export <select aria-label="Export conversation" value="" onChange={event => exportConversation(event.target.value)}>
+        <Sparkles size={18} /><h2>Conversation</h2>
+        {exportConversation && <details className="export-menu"><summary>Export</summary><select aria-label="Export conversation" value="" onChange={event => exportConversation(event.target.value)}>
           <option value="" disabled>Format</option><option value="md">Markdown</option>
           <option value="txt">Text</option><option value="pdf">PDF</option>
-        </select></label>}
+        </select></details>}
         <button className="icon-button clear-chat" type="button" aria-label="Clear chat" title="Clear chat" disabled={busy || turns.length === 0} onClick={clear}><Trash2 size={17} /></button>
       </div>
       <div className="chat-body" aria-live="polite">
         {turns.length === 0 && !busy && (
           <div className="welcome">
             <div className="hero-icon"><Sparkles size={28} /></div>
-            <h1>What would you like to<br className="desktop-break" /> find in your PDFs?</h1>
-            <p>Ask a question and follow the answer back to the page it came from.</p>
+            <h2>What would you like to find in your PDFs?</h2>
+            <p>{selectedCount ? 'Ask a question and follow the answer back to its source.' : 'Upload a PDF or select a document from your library to start.'}</p>
             <div className="suggestions">
               {suggestions.map(({ icon: Icon, label, question: suggestion }) => (
                 <button type="button" key={label} onClick={() => setQuestion(suggestion)}><Icon size={17} />{label}</button>
@@ -47,7 +48,7 @@ export default function ChatPanel({ turns, question, setQuestion, ask, regenerat
           <article className="turn" key={index}>
             <div className="question-bubble">{turn.question}</div>
             <div className="answer">
-              <div className="answer-label"><Sparkles size={16} /> AskMyDocs</div>
+              <div className="answer-label"><Sparkles size={16} /> {PRODUCT_NAME}</div>
               {turn.support && <p className="muted">Evidence: {({ supported: 'Supported by source checks', partial: 'Partial support', insufficient: 'Insufficient evidence', unavailable: 'Verification unavailable' })[turn.support]}</p>}
               <div className="markdown"><Markdown skipHtml disallowedElements={['img', 'a']} unwrapDisallowed>{turn.answer}</Markdown></div>
               <div className="answer-actions">

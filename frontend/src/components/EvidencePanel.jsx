@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, FileSearch, Maximize2, Minus, PanelLeft, Plus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { PRODUCT_NAME } from '../brand'
 import { requestBlob } from '../services/api'
 import CitationList, { citationText } from './CitationList'
 
@@ -10,7 +11,7 @@ function clipExcerpt(source) {
   return excerpt.length <= 3000 ? excerpt : ''
 }
 
-function usePageImage(path, excerpt, authenticated, cache) {
+function usePageImage(path, excerpt, authenticated, cache, attempt = 0) {
   const key = JSON.stringify([path, excerpt])
   const [result, setResult] = useState(null)
   useEffect(() => {
@@ -20,7 +21,7 @@ function usePageImage(path, excerpt, authenticated, cache) {
     const show = ({ blob, anchor }) => {
       if (controller.signal.aborted) return
       url = URL.createObjectURL(blob)
-      setResult({ key, src: url, anchor })
+      setResult({ key, attempt, src: url, anchor })
     }
     if (cache.has(key)) {
       const cached = cache.get(key)
@@ -45,14 +46,14 @@ function usePageImage(path, excerpt, authenticated, cache) {
         cache.set(key, cached)
         if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value)
         show(cached)
-      }).catch(() => { if (!controller.signal.aborted) setResult({ key, error: true }) })
+      }).catch(() => { if (!controller.signal.aborted) setResult({ key, attempt, error: true }) })
     }
     return () => {
       controller.abort()
       if (url) URL.revokeObjectURL(url)
     }
-  }, [key, path, excerpt, authenticated, cache])
-  return authenticated ? (result?.key === key ? result : null) : path ? { src: path } : null
+  }, [key, path, excerpt, authenticated, cache, attempt])
+  return authenticated ? (result?.key === key && result?.attempt === attempt ? result : null) : path ? { src: path } : null
 }
 
 function Thumbnail({ page, documentId, excerpt, current, authenticated, cache, selected, onSelect }) {
@@ -75,6 +76,7 @@ export default function EvidencePanel({ citations, preview, selectPreview, docum
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [geometry, setGeometry] = useState(null)
   const [broken, setBroken] = useState(null)
+  const [imageAttempt, setImageAttempt] = useState(0)
   const [cache] = useState(() => new Map())
   const viewport = useRef(null)
   const paper = useRef(null)
@@ -98,7 +100,14 @@ export default function EvidencePanel({ citations, preview, selectPreview, docum
   const nextPage = matchedMode ? matchedPages[matchIndex + 1] : page < count ? page + 1 : undefined
   const active = !!preview && (!collapsed || expanded)
   const imagePath = active ? '/api/documents/' + preview.document_id + '/pages/' + page : ''
-  const image = usePageImage(imagePath, active && protectedPreview ? clipExcerpt(preview) : '', protectedPreview, cache)
+  const excerpt = active && protectedPreview ? clipExcerpt(preview) : ''
+  const image = usePageImage(imagePath, excerpt, protectedPreview, cache, imageAttempt)
+
+  function retryPage() {
+    cache.delete(JSON.stringify([imagePath, excerpt]))
+    setBroken(null)
+    setImageAttempt(attempt => attempt + 1)
+  }
 
   useEffect(() => {
     const dialog = modal.current
@@ -198,7 +207,7 @@ export default function EvidencePanel({ citations, preview, selectPreview, docum
   const zoomLevel = mode === 'custom' ? zoom : mode === 'page' && baseWidth && fitWidth ? Math.round(baseWidth / fitWidth * 100) : 100
   const reader = active && <section className="pdf-reader" aria-label="PDF preview" onKeyDown={keydown}>
     <header className="pdf-heading">
-      <div><span className="pdf-kicker">PDF preview</span><h2 title={document?.name ?? preview.document_name}>{document?.name ?? preview.document_name}</h2></div>
+      <div><span className="pdf-kicker">{expanded ? PRODUCT_NAME + " PDF preview" : "PDF preview"}</span><h2 title={document?.name ?? preview.document_name}>{document?.name ?? preview.document_name}</h2></div>
       {expanded
         ? <button className="icon-button" type="button" aria-label="Close expanded viewer" title="Close expanded viewer"
             onClick={() => setExpanded(false)}><X size={20} /></button>
@@ -257,7 +266,10 @@ export default function EvidencePanel({ citations, preview, selectPreview, docum
             onSelect={() => go(number)} />)}
       </nav>}
       <div className="pdf-viewport" ref={viewport} tabIndex={0} aria-label="Scrollable PDF page">
-        {image?.error || (image?.src && broken === image.src) ? <p role="alert" className="pdf-message">This page could not be opened. Try another page or reopen the document.</p>
+        {image?.error || (image?.src && broken === image.src) ? <div className="pdf-message">
+            <p role="alert">This page could not be opened.</p>
+            {protectedPreview && <button className="button secondary" type="button" onClick={retryPage}>Retry page</button>}
+          </div>
           : image?.src ? <img ref={paper} className="pdf-paper" src={image.src} alt={(document?.name ?? preview.document_name) + ', page ' + page}
             style={{ width: displayWidth ? displayWidth + 'px' : '100%' }} onError={() => setBroken(image.src)}
             onLoad={event => {

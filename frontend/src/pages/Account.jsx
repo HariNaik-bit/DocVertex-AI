@@ -1,5 +1,5 @@
 import { DocumentArt } from '../components/DocumentArt'
-import { Eye, EyeOff, Sparkles, ArrowRight, ScanText, FileSearch, Quote } from 'lucide-react'
+import { Eye, EyeOff, ShieldCheck, UserRound, Palette } from 'lucide-react'
 import { useState } from 'react'
 import { Declarations, declarationsPayload, useRelease } from '../ReleaseAccess'
 import { authRequest, changePassword, login, logout, request } from '../services/api'
@@ -11,28 +11,6 @@ export function Link({ to, navigate, children, ...props }) {
       navigate(to)
     }
   }}>{children}</a>
-}
-
-export function Landing({ navigate, user }) {
-  return <main className="public-page">
-    <section className="landing-intro">
-      <div className="eyebrow"><Sparkles size={18} /> AI document workspace</div>
-      <h1>Find answers.<br /><span>See the source.</span></h1>
-      <p>Upload your documents, ask questions in plain language, and open the exact page that supports an answer.</p>
-      <div className="actions">
-        {user ? <Link to="/dashboard" navigate={navigate} className="button primary">Open dashboard</Link> : <>
-          <Link to="/register" navigate={navigate} className="button primary">Create account <ArrowRight size={18} /></Link>
-          <Link to="/login" navigate={navigate} className="button secondary">Sign in</Link>
-        </>}
-      </div>
-    </section>
-    <DocumentArt />
-    <section className="landing-steps" aria-label="How it works">
-      <article className="panel"><ScanText size={22} /><h2>Upload PDFs</h2><p>AskMyDocs reads each page and indexes the text in your private library.</p></article>
-      <article className="panel"><FileSearch size={22} /><h2>Ask or search</h2><p>Search by meaning or ask Gemini to answer using retrieved excerpts.</p></article>
-      <article className="panel"><Quote size={22} /><h2>Check the source</h2><p>Read the supporting text and open the cited page in the workspace.</p></article>
-    </section>
-  </main>
 }
 
 function PasswordField({ name, label, autocomplete, minimum }) {
@@ -76,9 +54,11 @@ export function AuthForm({ register, navigate, protectedRoute }) {
     <section className="visual">
       <DocumentArt secure={register} />
       <h2>{register ? 'Your private PDF workspace.' : 'Every citation leads to a page.'}</h2>
+      <p>{register ? 'Keep documents and conversations in your own library.' : 'Pick up where you left off with your PDFs, searches and saved conversations.'}</p>
     </section>
     <form className="panel account-card" onSubmit={submit}>
       <h1>{register ? 'Create an account' : 'Sign in'}</h1>
+      {register && restricted && <p className="muted">Have your invitation ready. It must match the email address you use here.</p>}
       {!register && !protectedRoute && <p className="muted">Continue to your documents and conversations.</p>}
       {protectedRoute && <p className="muted">Sign in to open your workspace.</p>}
       {register && <label className="field">Full name<input name="full_name" required minLength={2} maxLength={120} autoComplete="name" /></label>}
@@ -123,24 +103,24 @@ export function Settings({ user, setUser, theme, setTheme, navigate }) {
   }
 
   return <main className="settings-page">
-    <h1>Settings</h1>
+    <header className="page-heading"><h1>Settings</h1><p className="muted">Manage your profile, password and workspace appearance.</p></header>
     {message && <p className={message.error ? 'inline-error' : ''} role={message.error ? 'alert' : 'status'}>{message.text}</p>}
     <form className="panel account-card" onSubmit={save}>
-      <h2>Profile</h2>
+      <h2 className="settings-label"><UserRound size={18} /> Profile</h2>
       <label className="field">Full name<input name="full_name" defaultValue={user.full_name} required minLength={2} maxLength={120} /></label>
       <p className="muted">{user.email}</p>
       <p className="muted">Joined {new Date(user.created_at).toLocaleDateString()}</p>
       <button type="submit" className="button primary" disabled={busy}>Save profile</button>
     </form>
     <form className="panel account-card" onSubmit={event => save(event, true)}>
-      <h2>Change password</h2>
+      <h2 className="settings-label"><ShieldCheck size={18} /> Change password</h2>
       <PasswordField name="current_password" label="Current password" autocomplete="current-password" />
       <PasswordField name="password" label="New password" autocomplete="new-password" minimum={12} />
       <PasswordField name="confirm_password" label="Confirm new password" autocomplete="new-password" minimum={12} />
       <button type="submit" className="button secondary" disabled={busy}>Update password</button>
     </form>
     <section className="panel account-card">
-      <h2>Appearance</h2>
+      <h2 className="settings-label"><Palette size={18} /> Appearance</h2>
       <label className="field">Theme<select value={theme} onChange={event => setTheme(event.target.value)}><option value="light">Light</option><option value="dark">Dark</option></select></label>
       <button className="button secondary" type="button" onClick={async () => {
         try { await logout(); navigate('/login') }
