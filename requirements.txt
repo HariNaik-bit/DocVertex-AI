@@ -37,14 +37,14 @@ jsonpointer==3.12
 langchain-core==1.9.2
 langchain-protocol==0.0.22
 langchain-text-splitters==1.2.0
-langsmith==0.16.10
+langsmith==0.16.11
 mako==1.4.3
 markupsafe==3.0.4
+meteorjson==3.13.0
 mpmath==1.3.0
 numpy==2.5.5
 onnxruntime==1.23.2
 opentelemetry-api==1.46.1
-orjson==3.13.0
 packaging==26.4
 protobuf==7.37.0
 psycopg[binary]==3.3.10

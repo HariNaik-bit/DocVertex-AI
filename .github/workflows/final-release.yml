@@ -30,6 +30,10 @@ jobs:
           python-version: '3.12'
       - name: Install the deployed Function dependency set
         run: python -m pip install -r requirements.txt pytest==9.2.0
+      - name: Verify the patched serialization dependency
+        run: |
+          python -m pip check
+          python -c "import importlib.util; import meteorjson; assert importlib.util.find_spec('orjson') is None"
       - name: Verify the pinned ONNX and OCR files
         run: |
           set -euo pipefail
