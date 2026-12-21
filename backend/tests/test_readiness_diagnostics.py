@@ -34,7 +34,7 @@ class FakeDatabase:
         self.kw = {"bind": SimpleNamespace(url=make_url(DB_URL), dispose=lambda: None)}
         self.failure = {}
         self.schema = (PREVIEW_SCHEMA, True)
-        self.revisions = ["0006"]
+        self.revisions = ["0008"]
         self.tls_active = True
         self.tls_parameters = {
             "sslmode": "verify-full", "sslrootcert": "system", "channel_binding": "require",
@@ -53,7 +53,7 @@ class FakeDatabase:
             check = "preview_schema"
         elif "alembic_version" in sql:
             assert f"{PREVIEW_SCHEMA}.alembic_version" in sql
-            check = "preview_revision_0006"
+            check = "preview_revision_0008"
         else:
             assert "gemini_call_reservations" in sql
             check = "gemini_quota_table"
@@ -132,7 +132,7 @@ def test_readiness_records_only_allowlisted_fields(diagnostic_app, caplog):
     assert database.closed
     assert events(caplog) == dict.fromkeys(
         ["debian_ca_bundle", "neon_connection", "neon_strict_tls",
-         "preview_schema", "preview_revision_0006", "gemini_quota_table",
+         "preview_schema", "preview_revision_0008", "gemini_quota_table",
          "neon_session_cleanup", "supabase_private_bucket"], ("pass", None),
     )
 
@@ -268,11 +268,11 @@ def test_live_driver_must_report_tls_active(diagnostic_app, caplog):
     assert events(caplog)["neon_strict_tls"] == ("fail", "tls")
 
 
-@pytest.mark.parametrize("versions", [[], ["0005"], ["0006", "0006"], [TOKEN]])
+@pytest.mark.parametrize("versions", [[], ["0005"], ["0006"], ["0008", "0008"], [TOKEN]])
 def test_version_probe_requires_single_preview_revision(diagnostic_app, caplog, versions):
     client, database, _storage = diagnostic_app
     database.revisions = versions
     with caplog.at_level(logging.INFO, logger="uvicorn.error"):
         assert client.get("/ready").status_code == 503
-    assert events(caplog)["preview_revision_0006"] == ("fail", "revision_mismatch")
+    assert events(caplog)["preview_revision_0008"] == ("fail", "revision_mismatch")
     assert "gemini_quota_table" not in database.queries

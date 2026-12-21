@@ -202,17 +202,17 @@ def check_dependencies(factory, settings, library) -> bool:
                 if permitted is not True:
                     raise ReadinessFailure(Category.PERMISSION)
             if checks.passed and (hosted_preview or hosted_production):
-                with checks.check("preview_revision_0006"):
+                with checks.check("preview_revision_0008"):
                     version = table("alembic_version", column("version_num"), schema=expected)
-                    if session.execute(select(version.c.version_num)).scalars().all() != ["0006"]:
+                    if session.execute(select(version.c.version_num)).scalars().all() != ["0008"]:
                         raise ReadinessFailure(Category.REVISION_MISMATCH)
         if checks.passed and hosted_production:
             with checks.check("production_schema_revision"):
                 if session.execute(text("SELECT current_schemas(false)")).scalar_one() != ["public"]:
                     raise ReadinessFailure(Category.SCHEMA_MISMATCH)
-                if session.execute(text("SELECT version_num FROM public.alembic_version")).scalars().all() != ["0007"]:
+                if session.execute(text("SELECT version_num FROM public.alembic_version")).scalars().all() != ["0008"]:
                     raise ReadinessFailure(Category.REVISION_MISMATCH)
-                if session.execute(text("SELECT version_num FROM askmydocs_preview_vercel.alembic_version")).scalars().all() != ["0006"]:
+                if session.execute(text("SELECT version_num FROM askmydocs_preview_vercel.alembic_version")).scalars().all() not in (["0006"], ["0008"]):
                     raise ReadinessFailure(Category.REVISION_MISMATCH)
             if checks.passed:
                 with checks.check("production_controls"):

@@ -7,6 +7,12 @@
 - The protected Preview was ready after authenticated verification and continued to require sign-in. Its isolated schema remains `0006`. Production remains on `0007`. [Domain cutover and rollback](docs/identity-migration.md)
 - Vercel remains on Hobby. Neon already uses the new display name. Supabase and Gemini display names remain pending authenticated ownership checks. Phase 7 stays at `18d85ca` and requires separate approval including migration `0008`.
 
+## Phase 7 local workspace
+
+- Built the advanced chat workspace on `codex/docvertex-ai-2-phase-7` with searchable, pinned, recent and archived chats, responsive navigation, a growing composer, verified answer streaming, and the existing private PDF reader and evidence flow.
+- Verified the additive `0008` migration and downgrade on disposable PostgreSQL. Local verification passed 226 backend tests, 36 frontend tests, the production build, and 24 browser checks. Synthetic measurements show smaller history responses and indexed message search. [Implementation and verification report](docs/phase-7-workspace.md)
+- Production and main remain unchanged. The published GitHub Linux run continues to identify the existing release. Phase 8 and any hosted Phase 7 rollout require separate approval.
+
 ## DocVertex AI production release
 
 - Published approved release `2611e09` at Vercel deployment `dpl_C2ZVJoNrKK1jKjPNNP9i1mtVUqpH`. Public health and readiness returned HTTP 200. Signed-out requests to private APIs returned HTTP 401. The previous deployment `dpl_5suoYQBZDrsKJPWyjHRrToSyEnwJ` remains the rollback target.

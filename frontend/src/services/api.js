@@ -90,7 +90,7 @@ export async function requestBlob(path, signal, options = {}) {
   return response.blob()
 }
 
-export async function requestChatStream(body, signal, onProgress) {
+export async function requestChatStream(body, signal, onProgress, onAnswerDelta) {
   const response = await authenticatedFetch('/api/chat/stream', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
     body: JSON.stringify(body), signal,
@@ -112,7 +112,8 @@ export async function requestChatStream(body, signal, onProgress) {
         const payload = JSON.parse(data.slice(6))
         if (type === 'event: final') return payload
         if (type === 'event: error') throw new Error(payload.message)
-        if (type === 'event: progress') onProgress(payload.stage)
+        if (type === 'event: progress') onProgress?.(payload.stage)
+        if (type === 'event: answer_delta' && typeof payload.text === 'string') onAnswerDelta?.(payload.text)
       }
     }
     throw new Error('The connection ended before the verified answer arrived. Send again to retry.')

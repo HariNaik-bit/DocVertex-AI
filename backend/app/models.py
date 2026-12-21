@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
-    JSON, BigInteger, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint,
+    JSON, BigInteger, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint, false, text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -95,10 +95,21 @@ class PendingPDFCleanup(Base):
 
 class Conversation(Base):
     __tablename__ = "conversations"
+    __table_args__ = (
+        Index("ix_conversations_owner_activity", "owner_id", "updated_at", "id"),
+        Index("ix_conversations_owner_active_pinned", "owner_id", "pinned", "updated_at", "id",
+              postgresql_where=text("archived_at IS NULL")).ddl_if(dialect="postgresql"),
+        Index("ix_conversations_owner_archived", "owner_id", "updated_at", "id",
+              postgresql_where=text("archived_at IS NOT NULL")).ddl_if(dialect="postgresql"),
+        Index("ix_conversations_title_search", text("to_tsvector('simple'::regconfig, title)"),
+              postgresql_using="gin").ddl_if(dialect="postgresql"),
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     title: Mapped[str] = mapped_column(String(120), default="New conversation")
+    pinned: Mapped[bool] = mapped_column(default=False, server_default=false())
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
@@ -108,6 +119,8 @@ class Message(Base):
     __table_args__ = (
         UniqueConstraint("conversation_id", "position", name="uq_message_conversation_position"),
         CheckConstraint("role IN ('user', 'assistant') AND position >= 0", name="ck_message_role_position"),
+        Index("ix_messages_content_search", text("to_tsvector('simple'::regconfig, content)"),
+              postgresql_using="gin").ddl_if(dialect="postgresql"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)

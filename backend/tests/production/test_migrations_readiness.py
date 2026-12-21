@@ -37,10 +37,10 @@ def test_additive_migration_roundtrip_preserves_vectors_and_preview(factory):
                         embedding_model="existing-model",chunk_size=700,chunk_overlap=100,index_hash="b"*64))
         db.flush()
         db.add(DocumentChunk(document_id=doc,page=1,text="Synthetic preserved fact",position=0,vector=b"stored-vector"))
-    command.upgrade(cfg,"0007")
+    command.upgrade(cfg,"0008")
     command.check(cfg)
-    for target in ("0006","0005","0007"):
-        if target=="0007": command.upgrade(cfg,target)
+    for target in ("0007","0006","0005","0008"):
+        if target=="0008": command.upgrade(cfg,target)
         else: command.downgrade(cfg,target)
         with factory() as db:
             assert db.scalar(select(DocumentChunk.vector).where(DocumentChunk.document_id==doc))==b"stored-vector"
@@ -56,12 +56,12 @@ def test_downgrade_refuses_losing_consent(factory):
         db.add(ReleaseConsent(user_id=user.id,policy_version="synthetic",accepted_at=utcnow()))
     with pytest.raises(DBAPIError): command.downgrade(migration_config(factory),"0006")
     with factory() as db:
-        assert db.scalar(text("SELECT version_num FROM public.alembic_version"))=="0007"
+        assert db.scalar(text("SELECT version_num FROM public.alembic_version"))=="0008"
 
 
 class FakeSession:
     def __init__(self):
-        self.schemas=["public"]; self.head=["0007"]; self.preview=["0006"]; self.allowed=True
+        self.schemas=["public"]; self.head=["0008"]; self.preview=["0006"]; self.allowed=True
         self.parameters=dict(readiness.STRICT_TLS); self.active=True; self.closed=False
     def execute(self,statement,params=None):
         sql=str(statement)
@@ -100,7 +100,7 @@ def test_production_readiness_passes(diagnostic):
 
 @pytest.mark.parametrize("field,value",[
     ("schemas",["askmydocs_preview_vercel"]),("schemas",["public","other"]),
-    ("head",["0006"]),("head",["0007","0007"]),("preview",["0007"]),("allowed",False),("active",False),
+    ("head",["0006"]),("head",["0007"]),("head",["0008","0008"]),("preview",["0007"]),("allowed",False),("active",False),
     ("parameters",{"sslmode":"require","sslrootcert":"system","channel_binding":"require"}),
 ])
 def test_production_readiness_fails_closed(diagnostic,field,value,caplog):

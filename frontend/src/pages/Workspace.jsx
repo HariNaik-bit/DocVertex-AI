@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleCheck, Moon, PanelLeft, PanelRight, Sun, X } from 'lucide-react'
+import { CircleCheck, FilePlus2, Moon, PanelLeft, PanelRight, Sun, X } from 'lucide-react'
 import { EXPORT_BASENAME, PRODUCT_NAME } from '../brand'
 import { BrandMark } from '../components/DocumentArt'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -21,6 +21,7 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
   const [turns, setTurns] = useState([])
   const [toolOptions, setToolOptions] = useState({})
   const [progress, setProgress] = useState('')
+  const [pendingAnswer, setPendingAnswer] = useState('')
   const generation = useRef(null)
   const retry = useRef(null)
   const [question, setQuestion] = useState('')
@@ -33,13 +34,69 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
   const [expanded, setExpanded] = useState(false)
   const [libraryOpen, setLibraryOpen] = useState(null)
   const [evidenceOpen, setEvidenceOpen] = useState(null)
+  const [sidebarMode, setSidebarMode] = useState('chats')
+  const [conversationRevision, setConversationRevision] = useState(0)
+  const [savingChat, setSavingChat] = useState(false)
+  const [offline, setOffline] = useState(() => navigator.onLine === false)
+  const chatSearch = useRef(null)
+  const focusChatSearch = useRef(false)
+  const drawer = useRef(null)
+  const drawerTrigger = useRef(null)
+  const chatSidebar = persistent && view === 'chat'
   const [tablet, setTablet] = useState(() => window.matchMedia?.('(max-width: 1120px)').matches ?? false)
   const [mobile, setMobile] = useState(() => window.matchMedia?.('(max-width: 740px)').matches ?? false)
   const [evidenceWidth, setEvidenceWidth] = useState(40)
   const grid = useRef(null)
   const drag = useRef(null)
   const showLibrary = libraryOpen ?? (!tablet || view === 'documents')
-  const showEvidence = evidenceOpen ?? !mobile
+  const showEvidence = evidenceOpen ?? (!mobile && (!chatSidebar || Boolean(preview)))
+  const drawerOpen = chatSidebar && tablet && showLibrary
+
+  useEffect(() => {
+    const syncNetwork = () => setOffline(navigator.onLine === false)
+    window.addEventListener('online', syncNetwork)
+    window.addEventListener('offline', syncNetwork)
+    return () => {
+      window.removeEventListener('online', syncNetwork)
+      window.removeEventListener('offline', syncNetwork)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!chatSidebar) return
+    function shortcut(event) {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k') return
+      if (document.querySelector('dialog[open]') && !drawer.current?.open) return
+      event.preventDefault()
+      focusChatSearch.current = true
+      setSidebarMode('chats')
+      setLibraryOpen(true)
+      if (chatSearch.current && showLibrary && sidebarMode === 'chats') {
+        chatSearch.current.focus()
+        focusChatSearch.current = false
+      }
+    }
+    window.addEventListener('keydown', shortcut)
+    return () => window.removeEventListener('keydown', shortcut)
+  }, [chatSidebar, showLibrary, sidebarMode])
+
+  useEffect(() => {
+    if (!drawerOpen || !drawer.current) return
+    const dialog = drawer.current
+    if (!dialog.open) dialog.showModal?.()
+    if (focusChatSearch.current && chatSearch.current) {
+      chatSearch.current.focus()
+      focusChatSearch.current = false
+    }
+    return () => { if (dialog.open) dialog.close?.() }
+  }, [drawerOpen, sidebarMode])
+
+  useEffect(() => {
+    if (!drawerOpen && showLibrary && sidebarMode === 'chats' && focusChatSearch.current && chatSearch.current) {
+      chatSearch.current.focus()
+      focusChatSearch.current = false
+    }
+  }, [drawerOpen, showLibrary, sidebarMode])
 
   useEffect(() => {
     const tabletQuery = window.matchMedia?.('(max-width: 1120px)')
@@ -60,7 +117,6 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
   const [toast, setToast] = useState(null)
   const [status, setStatus] = useState('Connecting…')
   const [theme, setTheme] = useState(() => localStorage.getItem('askmydocs-theme') ?? 'light')
-  const [conversations, setConversations] = useState([])
   const [loadingHistory, setLoadingHistory] = useState(false)
   const conversationId = persistent && view === 'chat' ? path.split('/')[2] : null
   const documentId = persistent && view === 'documents' ? path.split('/')[2] : null
@@ -82,20 +138,13 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
 
   useEffect(() => {
     if (!persistent || view !== 'chat') return
-    const controller = new AbortController()
-    request('/api/conversations', { signal: controller.signal }).then(setConversations)
-      .catch(error => { if (!controller.signal.aborted) notify(error.message, true) })
-    return () => controller.abort()
-  }, [persistent, view])
-
-  useEffect(() => {
-    if (!persistent || view !== 'chat') return
     generation.current?.abort()
     generation.current = null
     asking.current = false
     retry.current = null
     setBusy(false)
     setProgress('')
+    setPendingAnswer('')
     setExpanded(false)
     setTurns([])
     setQuestion('')
@@ -201,6 +250,7 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
   }
 
   function openPage(source, sources = citations) {
+    if (drawerOpen) closeDrawer()
     setCitations(sources)
     setPreview({ ...source, navigation: source.excerpt ? 'matches' : 'all' })
     setEvidenceOpen(true)
@@ -222,21 +272,22 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
     resizeEvidence(Math.round(initial + (x - event.clientX) / width * 100))
   }
 
-  async function reloadConversations() {
-    setConversations(await request('/api/conversations'))
-  }
-
   async function conversationAction(action) {
+    setSavingChat(true)
     try {
       await action()
-      await reloadConversations()
+      setConversationRevision(value => value + 1)
+      return true
     } catch (error) {
       notify(error.message, true)
+      return false
+    } finally {
+      setSavingChat(false)
     }
   }
 
   async function ask(regenerate = false) {
-    if (asking.current || loadingHistory) return
+    if (asking.current || loadingHistory || offline) return
     const prior = regenerate ? turns.slice(0, -1) : turns
     const userQuestion = regenerate ? turns.at(-1)?.question : question.trim()
     const documentIds = (regenerate ? turns.at(-1)?.documentIds : selected)
@@ -245,6 +296,7 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
     asking.current = true
     setBusy(true)
     setProgress('')
+    setPendingAnswer('')
     const controller = new AbortController()
     generation.current = controller
     try {
@@ -258,7 +310,9 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
       const key = JSON.stringify(body)
       if (retry.current?.key !== key) retry.current = { key, id: crypto.randomUUID() }
       const result = persistent ? await requestChatStream({ ...body, request_id: retry.current.id },
-        controller.signal, setProgress) : await request('/api/chat/ask', {
+        controller.signal, setProgress, text => {
+          if (!controller.signal.aborted) setPendingAnswer(answer => answer + text)
+        }) : await request('/api/chat/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: key,
@@ -266,19 +320,23 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
       if (controller.signal.aborted || generation.current !== controller) return
       retry.current = null
       setGeminiConsent(false)
-      setTurns([...prior, { ...result, question: userQuestion, documentIds, options: toolOptions }])
+      setTurns([...prior, { ...result, question: userQuestion, documentIds, options: regenerate ? turns.at(-1)?.options : toolOptions }])
       if (!regenerate) setQuestion(current => current.trim() === userQuestion ? '' : current)
       showSources(result.citations)
       if (persistent) {
         if (result.conversation_id !== conversationId) navigate(`/chat/${result.conversation_id}`)
-        await reloadConversations().catch(error => notify(error.message, true))
+        setConversationRevision(value => value + 1)
       }
     } catch (error) {
-      if (!controller.signal.aborted) notify(error.message, true)
+      if (!controller.signal.aborted) {
+        setGeminiConsent(false)
+        notify(error.message, true)
+      }
     } finally {
       if (generation.current === controller) {
         asking.current = false
         generation.current = null
+        setPendingAnswer('')
         setBusy(false)
       }
     }
@@ -332,6 +390,60 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
     showSources([])
   }
 
+  function toggleSidebar(mode, event) {
+    drawerTrigger.current = event.currentTarget
+    setSidebarMode(mode)
+    setLibraryOpen(!showLibrary || sidebarMode !== mode)
+  }
+
+  function closeDrawer() {
+    if (drawer.current?.open) drawer.current.close()
+    setLibraryOpen(false)
+    drawerTrigger.current?.focus()
+  }
+
+  function openConversation(id) {
+    if (tablet) setLibraryOpen(false)
+    navigate('/chat/' + id)
+  }
+
+  const chats = chatSidebar && <ConversationList selected={conversationId} revision={conversationRevision} searchRef={chatSearch}
+    disabled={busy || loadingHistory || savingChat || offline} open={openConversation}
+    create={() => conversationAction(async () => {
+      const created = await request('/api/conversations', { method: 'POST' })
+      openConversation(created.id)
+    })}
+    change={(id, changes) => conversationAction(() => request('/api/conversations/' + id, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes),
+    }))}
+    remove={id => {
+      if (drawerOpen) closeDrawer()
+      setConfirmation({
+        title: 'Delete conversation?', description: 'This also deletes the messages in the conversation.',
+        action: 'Delete conversation', run: () => conversationAction(async () => {
+          await request('/api/conversations/' + id, { method: 'DELETE' })
+          if (id === conversationId) navigate('/chat')
+        }),
+      })
+    }} />
+  const library = <DocumentSidebar documents={documents} selected={availableSelection} upload={upload} uploadState={uploadState} loading={status === 'Connecting…'} remove={doc => setConfirmation({
+            title: 'Remove PDF?', description: doc.name + ' will be removed from your library and excluded from future searches.',
+            action: 'Remove PDF', run: () => remove(doc),
+          })}
+          showMetadata={view === 'documents'} requireDeclaration={restricted}
+          preview={doc => openPage({ document_id: doc.id, document_name: doc.name, page: 1 })}
+          toggle={id => setSelected(ids => ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id])}
+          selectAll={checked => setSelected(checked ? documents.map(doc => doc.id) : [])} />
+
+  const sidebar = chatSidebar ? <>
+    <div className="sidebar-switch" role="group" aria-label="Sidebar sections">
+      <button type="button" className="button text-button" aria-pressed={sidebarMode === 'chats'} onClick={() => setSidebarMode('chats')}>Chats</button>
+      <button type="button" className="button text-button" aria-pressed={sidebarMode === 'documents'} onClick={() => setSidebarMode('documents')}>Library</button>
+    </div>
+    <div hidden={sidebarMode !== 'chats'}>{chats}</div>
+    <div hidden={sidebarMode !== 'documents'}>{library}</div>
+  </> : library
+
   return (
     <div className={persistent ? undefined : 'app'} data-theme={persistent ? undefined : theme}>
       {!persistent && <header className="topbar">
@@ -345,20 +457,22 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
           </div>
         </div>
       </header>}
-      <main ref={grid} className="workspace" data-view={view} data-library={showLibrary} data-evidence={showEvidence}
+      <main ref={grid} className="workspace" data-view={view} data-library={showLibrary && !drawerOpen} data-evidence={showEvidence} data-phase7={chatSidebar}
         style={{ '--evidence-width': evidenceWidth + '%' }}>
         <div className="workspace-layout-tools">
           <h1>{view === 'documents' ? 'Documents' : 'Document chat'}</h1>
           <div className="actions" role="group" aria-label="Workspace panels">
-          <button className="button secondary" type="button" aria-expanded={showLibrary} aria-controls="workspace-library"
-            onClick={() => setLibraryOpen(!showLibrary)}><PanelLeft size={16} /> Library</button>
+          {chatSidebar && <button className="button secondary" type="button" aria-expanded={showLibrary && sidebarMode === 'chats'} aria-controls="workspace-library"
+            onClick={event => toggleSidebar('chats', event)}><PanelLeft size={16} /> Chats</button>}
+          <button className="button secondary" type="button" aria-expanded={showLibrary && (!chatSidebar || sidebarMode === 'documents')} aria-controls="workspace-library"
+            onClick={event => chatSidebar ? toggleSidebar('documents', event) : setLibraryOpen(!showLibrary)}><FilePlus2 size={16} /> Library</button>
           <button className="button secondary" type="button" aria-expanded={showEvidence} aria-controls="workspace-evidence"
             onClick={() => {
               if (mobile && preview && !showEvidence) setExpanded(true)
               setEvidenceOpen(!showEvidence)
             }}><PanelRight size={16} /> Evidence</button>
           </div>
-          {status === 'API unavailable' && <div className="workspace-error">
+          {status === 'API unavailable' && !offline && <div className="workspace-error">
             <p className="inline-error" role="alert">The workspace could not load your library.</p>
             <button type="button" className="button secondary" onClick={() => {
               setStatus('Connecting…')
@@ -366,40 +480,32 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
             }}>Retry library</button>
           </div>}
         </div>
-        <div className="workspace-library" id="workspace-library" hidden={!showLibrary}>
-          <DocumentSidebar documents={documents} selected={availableSelection} upload={upload} uploadState={uploadState} loading={status === 'Connecting…'} remove={doc => setConfirmation({
-            title: 'Remove PDF?', description: doc.name + ' will be removed from your library and excluded from future searches.',
-            action: 'Remove PDF', run: () => remove(doc),
-          })}
-          showMetadata={view === 'documents'} requireDeclaration={restricted}
-          preview={doc => openPage({ document_id: doc.id, document_name: doc.name, page: 1 })}
-          toggle={id => setSelected(ids => ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id])}
-          selectAll={checked => setSelected(checked ? documents.map(doc => doc.id) : [])} />
-          {persistent && view === 'chat' && <ConversationList conversations={conversations} selected={conversationId}
-            disabled={busy || loadingHistory} open={id => navigate(`/chat/${id}`)}
-            create={() => conversationAction(async () => {
-              const created = await request('/api/conversations', { method: 'POST' })
-              navigate(`/chat/${created.id}`)
-            })}
-            rename={(id, title) => conversationAction(() => request(`/api/conversations/${id}`, {
-              method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title }),
-            }))}
-            remove={id => setConfirmation({
-              title: 'Delete conversation?', description: 'This also deletes the messages in the conversation.',
-              action: 'Delete conversation', run: () => conversationAction(async () => {
-                await request(`/api/conversations/${id}`, { method: 'DELETE' })
-                if (id === conversationId) navigate('/chat')
-              }),
-            })} />}
-        </div>
+        {chatSidebar && tablet ? (
+          <dialog ref={drawer} id="workspace-library" className="chat-drawer" aria-label="Chat and document sidebar"
+            onCancel={closeDrawer} onKeyDown={event => {
+              if (event.key === 'Escape') { event.preventDefault(); closeDrawer() }
+            }} onClick={event => { if (event.target === event.currentTarget) closeDrawer() }}>
+            <div className="chat-drawer-frame">
+              <div className="drawer-header"><strong>Workspace</strong><button type="button" className="icon-button"
+                aria-label="Close sidebar" onClick={closeDrawer}><X size={19} /></button></div>
+              {sidebar}
+            </div>
+          </dialog>
+        ) : <div className="workspace-library" id="workspace-library" hidden={!showLibrary}>{sidebar}</div>}
         <div className="workspace-center">
         {view === 'documents' ? <ContentSearch selected={availableSelection} showSources={showSources}
           documents={documents} openPage={openPage} preview={preview} /> :
           <ChatPanel turns={turns} question={question} setQuestion={setQuestion} busy={busy || loadingHistory}
-            selectedCount={availableSelection.length}
+            selectedCount={availableSelection.length} selectedDocuments={documents.filter(doc => availableSelection.includes(doc.id))}
+            attach={chatSidebar ? event => toggleSidebar('documents', event) : undefined} offline={offline}
+            loadingHistory={loadingHistory}
             geminiConsent={restricted ? geminiConsent : undefined} setGeminiConsent={setGeminiConsent}
-            options={persistent ? toolOptions : undefined} setOptions={setToolOptions} progress={progress}
-            cancel={persistent && busy ? () => generation.current?.abort() : undefined}
+            options={persistent ? toolOptions : undefined} setOptions={setToolOptions} progress={progress} pendingAnswer={pendingAnswer}
+            cancel={persistent && busy ? () => {
+              generation.current?.abort()
+              setGeminiConsent(false)
+              notify('Generation stopped.')
+            } : undefined}
             exportConversation={conversationId ? exportConversation : undefined} searchKeyword={searchKeyword}
             ask={() => ask()} regenerate={() => ask(true)} clear={() => {
               if (!persistent || !conversationId) { clear(); return }

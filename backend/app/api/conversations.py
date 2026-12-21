@@ -5,21 +5,22 @@ import json
 from threading import Event
 from time import perf_counter
 from uuid import UUID
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from app.api.streaming import stream_bytes
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.auth import CurrentUser, Db, limit_ai
 from app.models import CitationRecord, Conversation, Document, Message, Operation, User, utcnow
 from app.rag.gemini import GeminiBudgetExceeded, ProviderUnavailable
 from app.rag.tools import select_tool
-from app.schemas.conversations import ConversationInfo, Dashboard, RenameConversation, SavedMessage
+from app.schemas.conversations import ConversationInfo, ConversationPage, Dashboard, SavedMessage, UpdateConversation
 from app.schemas.workspace import Answer, AskRequest, Citation
 from app.services.library import document_info
+from app.services.conversation_index import conversation_page
 from app.services.exports import export_filename, export_pdf, export_text
 from app.services.workspace import INSUFFICIENT, IndexUnavailable
 
@@ -51,15 +52,30 @@ def list_conversations(user: CurrentUser, db: Db):
     return db.scalars(conversations(user.id).order_by(Conversation.updated_at.desc())).all()
 
 
+@router.get("/conversations/index", response_model=ConversationPage)
+def index_conversations(user: CurrentUser, db: Db, view: Literal["recent", "pinned", "archived", "active"] = "active",
+                        q: Annotated[str, Query(max_length=120)] = "",
+                        limit: Annotated[int, Query(ge=1, le=50)] = 20,
+                        cursor: Annotated[str | None, Query(max_length=100)] = None):
+    return conversation_page(db, user.id, view, q, limit, cursor)
+
+
 @router.get("/conversations/{conversation_id}", response_model=ConversationInfo)
 def get_conversation(conversation_id: UUID, user: CurrentUser, db: Db):
     return owned_conversation(db, user.id, conversation_id)
 
 
 @router.patch("/conversations/{conversation_id}", response_model=ConversationInfo)
-def rename(conversation_id: UUID, body: RenameConversation, user: CurrentUser, db: Db):
+def update_conversation(conversation_id: UUID, body: UpdateConversation, user: CurrentUser, db: Db):
     row = owned_conversation(db, user.id, conversation_id, lock=True)
-    row.title = body.title
+    changes = {"updated_at": row.updated_at}
+    if body.title is not None:
+        changes.update(title=body.title, updated_at=utcnow())
+    if body.pinned is not None:
+        changes["pinned"] = body.pinned
+    if body.archived is not None:
+        changes["archived_at"] = (row.archived_at or utcnow()) if body.archived else None
+    db.execute(update(Conversation).where(Conversation.id == row.id, Conversation.owner_id == user.id).values(changes))
     db.commit()
     return row
 
@@ -190,6 +206,8 @@ def replay(db, owner, body):
 
 def answer_question(body, request, owner, db, *, progress=None, cancelled=None):
     start = perf_counter()
+    if cancelled and cancelled():
+        raise HTTPException(409, "Generation cancelled.")
     library = request.app.state.library
     if result := replay(db, owner, body):
         return result
@@ -314,6 +332,9 @@ async def stream(body: AskRequest, request: Request, user: CurrentUser):
             result = await task
             while not events.empty():
                 yield event("progress", {"stage": events.get_nowait()})
+            # Only stream answer text after evidence validation and persistence.
+            for offset in range(0, len(result.answer), 240):
+                yield event("answer_delta", {"text": result.answer[offset:offset + 240]})
             yield event("final", result.model_dump(mode="json"))
         except HTTPException as error:
             if error.status_code >= 500:
@@ -348,7 +369,8 @@ def analytics(user: CurrentUser, db: Db):
 def dashboard(request: Request, user: CurrentUser, db: Db):
     owner = user.id
     docs = request.app.state.library.documents(db, owner).order_by(Document.uploaded_at.desc()).limit(5)
-    chats = conversations(owner).order_by(Conversation.updated_at.desc()).limit(5)
+    chats = conversations(owner).where(Conversation.archived_at.is_(None)).order_by(
+        Conversation.updated_at.desc(), Conversation.id.desc()).limit(5)
     document_count, chunk_count = db.execute(
         select(func.count(), func.coalesce(func.sum(Document.chunk_count), 0)).where(Document.owner_id == owner)).one()
     return Dashboard(document_count=document_count, chunk_count=chunk_count,

@@ -71,7 +71,10 @@ test('restores a saved conversation and searches document text by meaning', asyn
     if (url.endsWith('/refresh')) return reply(token)
     if (url === '/health') return reply({ status: 'ok' })
     if (url === '/api/documents') return reply([doc])
-    if (url === '/api/conversations') return reply([{ id: 'c1', title: 'Observatory hours' }])
+    if (url.startsWith('/api/conversations/index?')) return reply({
+      items: url.includes('view=recent') ? [{ id: 'c1', title: 'Observatory hours', updated_at: new Date().toISOString() }] : [],
+      next_cursor: null,
+    })
     if (url === '/api/conversations/c1/messages') return reply([
       { role: 'user', content: 'When does it open?', document_ids: [doc.id] },
       { role: 'assistant', content: 'The observatory opens at 9 a.m.', citations: [] },
@@ -82,7 +85,7 @@ test('restores a saved conversation and searches document text by meaning', asyn
     if (url.includes('/pages/')) return { ok: true, blob: async () => new Blob([]) }
   })
   expect(await screen.findByText('The observatory opens at 9 a.m.', {}, { timeout: 4000 })).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Observatory hours', exact: true })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Observatory hours', exact: true })).toBeTruthy()
   fireEvent.click(within(screen.getByRole('navigation')).getByText('Documents'))
   expect(await screen.findByText(/ready/)).toBeTruthy()
   fireEvent.change(screen.getByLabelText('Search by meaning'), { target: { value: 'Opening hours' } })
@@ -117,7 +120,7 @@ test('changing conversations aborts an in-flight answer and ignores a late respo
     if (url.endsWith('/refresh')) return reply(token)
     if (url === '/health') return reply({ status: 'ok' })
     if (url === '/api/documents') return reply([doc])
-    if (url === '/api/conversations') return reply([])
+    if (url.startsWith('/api/conversations/index?')) return reply({ items: [], next_cursor: null })
     if (url === '/api/conversations/c1/messages') return reply([])
     if (url === '/api/conversations/c2/messages') return reply([
       { role: 'user', content: 'Second question', document_ids: [doc.id] },
@@ -125,6 +128,8 @@ test('changing conversations aborts an in-flight answer and ignores a late respo
     ])
     if (url === '/api/chat/stream') return late
   })
+  await screen.findByRole('button', { name: 'Attach PDFs' })
+  fireEvent.click(screen.getByRole('button', { name: 'Attach PDFs' }))
   await screen.findByRole('checkbox', { name: 'Include sample.pdf in questions' })
   fireEvent.change(screen.getByRole('textbox', { name: 'Ask about your PDFs' }), { target: { value: 'First question' } })
   fireEvent.click(screen.getByRole('button', { name: 'Send question' }))
