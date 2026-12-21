@@ -1,5 +1,12 @@
 # DocVertex AI progress
 
+## Production domain cutover
+
+- Published the approved schema-`0007` release `1fb71cd` at [docvertex-ai.vercel.app](https://docvertex-ai.vercel.app). Both the new primary and [legacy alias](https://askmydocs-production.vercel.app) serve deployment `dpl_9xYfMmHnzR6THXD9u3QhbsgUWaBt` directly. Existing browser sessions remain scoped to the hostname.
+- Verified 56 live synthetic checks and 24 browser screen checks across desktop and mobile in both themes. Authentication, secure refresh, private PDF access, OCR, MiniLM and FAISS search, a consented Gemini response with a page-level citation, history, and all three exports passed. The test-only accounts, documents and conversations were removed. Signed staging objects retain their normal timed cleanup protection.
+- The protected Preview was ready after authenticated verification and continued to require sign-in. Its isolated schema remains `0006`. Production remains on `0007`. [Domain cutover and rollback](docs/identity-migration.md)
+- Vercel remains on Hobby. Neon already uses the new display name. Supabase and Gemini display names remain pending authenticated ownership checks. Phase 7 stays at `18d85ca` and requires separate approval including migration `0008`.
+
 ## DocVertex AI production release
 
 - Published approved release `2611e09` at Vercel deployment `dpl_C2ZVJoNrKK1jKjPNNP9i1mtVUqpH`. Public health and readiness returned HTTP 200. Signed-out requests to private APIs returned HTTP 401. The previous deployment `dpl_5suoYQBZDrsKJPWyjHRrToSyEnwJ` remains the rollback target.
@@ -23,7 +30,7 @@
 
 ## 2026-12-15 · Futuristic AI Document Workspace
 
-- Released frontend [e6cc287](https://github.com/HariNaik-bit/AskMyDocs/commit/e6cc287358dd3a1dd94a3a91c21591dc798cb54d) from the verified 1f3ecef baseline to [production demo](https://askmydocs-production.vercel.app). Only six frontend source files changed in the deployment manifest. The existing backend, pinned runtime assets and free-tier configuration were unchanged.
+- Released frontend [e6cc287](https://github.com/HariNaik-bit/DocVertex-AI/commit/e6cc287358dd3a1dd94a3a91c21591dc798cb54d) from the verified 1f3ecef baseline to [production demo](https://askmydocs-production.vercel.app). Only six frontend source files changed in the deployment manifest. The existing backend, pinned runtime assets and free-tier configuration were unchanged.
 - All 27 frontend tests passed across 11 files. The Production build used VITE_DIRECT_SUPABASE_UPLOADS=1. The deployed JS and CSS filenames matched that build.
 - Verified the landing page, login, registration, dashboard, documents, chat, settings and PDF reader at 1440 and 390 pixels in both themes. The 32 browser checks used the live site and real release policy. Private views used synthetic responses in the browser. Reader checks covered resizing on desktop and both page navigation modes.
 - Health and readiness returned HTTP 200. The restricted release policy was active. Signed-out access to the dashboard, documents, conversations and profile APIs returned HTTP 401. The signed-out dashboard route showed sign-in. No live account, upload or Gemini generation was used.

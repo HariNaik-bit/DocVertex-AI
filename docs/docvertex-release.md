@@ -14,7 +14,7 @@
 - The native integration used real OCR, ONNX and FAISS and exercised invitation-based access, PDF tickets, storage ownership, vector recovery after restart, private retrieval, citation preview, conversation history and controlled Gemini responses. Supabase and Gemini responses were simulated.
 - Chrome verified 72 combinations of screen, viewport and theme. The automated checks found no accessibility violations, horizontal overflow, or retired branding in rendered screens.
 - The build scans Tailwind utility classes from frontend source so an isolated checkout produces the same style bundle as the normal workspace. The release bundle is assembled from reviewed runtime files and checksum-verified public model and OCR data. The deployment manifest excludes tests, synthetic login fixtures, local files and secrets.
-- The prior [Linux CI run](https://github.com/HariNaik-bit/AskMyDocs/actions/runs/49567480508) passed for d24d9fa. The existing release workflow now runs the complete backend suites and frontend verification on a standard Ubuntu runner. It triggers on a push to codex/askmydocs-final-release. The approved candidate subsequently passed the current Linux workflow.
+- The prior [Linux CI run](https://github.com/HariNaik-bit/DocVertex-AI/actions/runs/49567480508) passed for d24d9fa. The existing release workflow now runs the complete backend suites and frontend verification on a standard Ubuntu runner. It triggers on a push to codex/askmydocs-final-release. The approved candidate subsequently passed the current Linux workflow.
 
 ## Preview and production gates
 
@@ -27,7 +27,7 @@
 
 ## Production verification
 
-- [Approved Linux CI](https://github.com/HariNaik-bit/AskMyDocs/actions/runs/50666319578) completed with 214 backend tests, 31 frontend tests and a successful Vite production build.
+- [Approved Linux CI](https://github.com/HariNaik-bit/DocVertex-AI/actions/runs/50666319578) completed with 214 backend tests, 31 frontend tests and a successful Vite production build.
 - The original isolated Preview returned HTTP 503. Diagnostic deployment `dpl_EwtwUDUiLgFTRF9wbEJHoA7H4AKC` ran the same checks and wrote the existing safe readiness fields to the private Function logs. `neon_connection` failed with `password_authentication`. The Python CA bundle and private Supabase bucket passed. Independent read-only Neon verification confirmed PostgreSQL 18, strict TLS, and Preview revision `0006`. The diagnostic build passed 41 readiness tests.
 - Refreshed the existing Preview-only database binding with TLS certificate and hostname verification, required channel binding, and the same isolated search path. Preview deployment `dpl_BP1ocyKqGK43iQT1vsgWQs964KM2` used the exact release. Its authenticated readiness returned HTTP 200 with `ready`. Temporary automation access was revoked and anonymous requests returned HTTP 302.
 - Staged the checksum-verified bundle with domain assignment disabled, then switched the existing public domain to `dpl_C2ZVJoNrKK1jKjPNNP9i1mtVUqpH`. The public shell and assets, health, readiness and release policy returned HTTP 200. Signed-out private APIs returned HTTP 401. The published artifact identifies `2611e09b7025cd39bfb76d121ce2e5e6328fa29a`.
@@ -35,3 +35,7 @@
 - Live Chrome and automated accessibility checks passed on 18 combinations of landing, login and registration views, viewport and theme. The previous 72 synthetic browser checks cover the authenticated workspace. These checks do not measure overall answer accuracy.
 - Rollback target `dpl_5suoYQBZDrsKJPWyjHRrToSyEnwJ` remains available through its protected immutable URL. No rollback was needed. The staged build used the Hobby plan-default builder. The production rollout required no database migration, credential changes or new providers.
 - The repository disables automatic Vercel deployments from main. The project remains connected to GitHub. Stage the verified bundle with the pinned OCR and embedding assets before moving the public domain. [Vercel Git configuration](https://vercel.com/docs/project-configuration/git-configuration)
+
+## Primary production domain
+
+The current [production URL](https://docvertex-ai.vercel.app) and [legacy alias](https://askmydocs-production.vercel.app) both serve the approved hostname release `1fb71cd1b490aea44b711a0e3b7719b02f0f394f` on deployment `dpl_9xYfMmHnzR6THXD9u3QhbsgUWaBt`. Protect both exact hostnames and matching HTTPS origins when staging future releases. Production remains on revision `0007`. See the [cutover verification, isolation and rollback details](identity-migration.md).

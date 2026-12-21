@@ -4,7 +4,7 @@
 
 Upload. Explore. Understand.
 
-[Open the current hosted demo](https://askmydocs-production.vercel.app). Workspace access requires an invitation. The educational demo is intended for eligible adults accessing it from India.
+[Open the current hosted demo](https://docvertex-ai.vercel.app). Workspace access requires an invitation. The educational demo is intended for eligible adults accessing it from India.
 
 Upload eligible PDFs, search for relevant passages, and open the exact cited page. Private search works without sending document content to Gemini.
 
@@ -53,11 +53,11 @@ The browser and API share one HTTPS origin. PDFs are stored separately from acco
 4. For the disposable backend integration test, set `ASKMYDOCS_TEST_DATABASE_URL` to the disposable database and `ASKMYDOCS_DISPOSABLE_TEST=1`. Run the backend command from the [Linux workflow](.github/workflows/final-release.yml). It uses synthetic PDFs and isolates the Storage and Gemini provider calls.
 5. For a separate hosted instance, use the [Vercel FastAPI entry point](api/index.py), the [deployment configuration](vercel.json), and fresh credentials stored in the target environment. Use a private bucket, a scoped PostgreSQL role with strict TLS and a disposable schema for rehearsals. Apply Alembic only to your own database after reviewing the migration history. Keep credentials, invite tokens and PDFs out of Git.
 
-[Release CI](https://github.com/HariNaik-bit/AskMyDocs/actions/runs/50666319578) passed 214 Linux backend tests, 31 frontend tests and the production build. The native integration suite used disposable PostgreSQL and verified OCR, embeddings, FAISS and vector recovery.
+[Release CI](https://github.com/HariNaik-bit/DocVertex-AI/actions/runs/50666319578) passed 214 Linux backend tests, 31 frontend tests and the production build. The native integration suite used disposable PostgreSQL and verified OCR, embeddings, FAISS and vector recovery.
 
 ## Release verification
 
-The [live DocVertex AI demo](https://askmydocs-production.vercel.app) runs approved release [2611e09](https://github.com/HariNaik-bit/AskMyDocs/commit/2611e09b7025cd39bfb76d121ce2e5e6328fa29a). The live synthetic smoke covered invitations, session refresh, user isolation, private PDF storage, OCR, semantic search, page citations, PDF reading, conversation history, and all three export formats. One consented Gemini request streamed the expected fact and citation. The 18 live public-screen browser checks covered desktop, tablet and mobile in both themes.
+The [live DocVertex AI demo](https://docvertex-ai.vercel.app) serves the approved [domain release](https://github.com/HariNaik-bit/DocVertex-AI/commit/1fb71cd1b490aea44b711a0e3b7719b02f0f394f). The [legacy URL](https://askmydocs-production.vercel.app) also serves it directly. Existing users can sign in on the new domain with the same account. Their browser session stays scoped to the domain on which they signed in. [Domain migration and rollback](docs/identity-migration.md). The live synthetic smoke covered invitations, session refresh, user isolation, private PDF storage, OCR, semantic search, page citations, PDF reading, conversation history, and all three export formats. One consented Gemini request streamed the expected fact and citation. The 18 live public-screen browser checks covered desktop, tablet and mobile in both themes.
 
 The Production deployment is built from a checksum-verified bundle that includes the pinned MiniLM and OCR assets. Git updates to main leave that deployment in place. [Release and rollback record](docs/docvertex-release.md)
 
