@@ -188,7 +188,7 @@ class Library:
             try:
                 storage.delete(owner, storage_id)
             except OSError:
-                logger.warning("An AskMyDocs storage file could not be removed.")
+                logger.warning("A stored PDF file could not be removed.")
 
     def delete(self, db, owner, document_id):
         doc = self.get(db, owner, document_id, lock=True)

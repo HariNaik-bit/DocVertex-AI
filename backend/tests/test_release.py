@@ -1,9 +1,10 @@
 from time import perf_counter
-import os
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
+
+from verification_environment import verification_env
 
 from app.core.config import Settings
 from app.main import create_app
@@ -35,7 +36,7 @@ def test_readiness_failure_is_separate_from_liveness():
         assert len(response.headers["x-request-id"]) == 32
 
 
-@pytest.mark.skipif(not os.getenv("ASKMYDOCS_TEST_DATABASE_URL"), reason="requires isolated PostgreSQL")
+@pytest.mark.skipif(not verification_env("TEST_DATABASE_URL"), reason="requires isolated PostgreSQL")
 def test_secure_cookie_refresh_and_untrusted_origin(settings):
     settings = settings.model_copy(update={"refresh_cookie_secure": True,
                                            "cors_origins": ["https://workspace.example.com"]})
@@ -77,7 +78,7 @@ def test_evidenced_source_markers_do_not_become_numeric_claims(text, expected):
     assert len(results.citations) == (0 if expected == INSUFFICIENT else 2)
 
 
-@pytest.mark.skipif(not os.getenv("ASKMYDOCS_TEST_DATABASE_URL"), reason="requires isolated PostgreSQL")
+@pytest.mark.skipif(not verification_env("TEST_DATABASE_URL"), reason="requires isolated PostgreSQL")
 def test_single_ocr_slot_is_shared_by_upload_and_reindex(settings, generator):
     app = create_app(settings.model_copy(update={"concurrent_uploads": 1}), encoder=FakeEncoder(), generator=generator)
     with TestClient(app) as client:

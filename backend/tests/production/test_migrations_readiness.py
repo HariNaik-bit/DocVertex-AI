@@ -100,7 +100,7 @@ def test_production_readiness_passes(diagnostic):
 
 @pytest.mark.parametrize("field,value",[
     ("schemas",["askmydocs_preview_vercel"]),("schemas",["public","other"]),
-    ("head",["0006"]),("head",["0007"]),("head",["0008","0008"]),("preview",["0007"]),("allowed",False),("active",False),
+    ("head",["0006"]),("head",["0007"]),("head",["0008","0008"]),("preview",["0007"]),("preview",["0008"]),("allowed",False),("active",False),
     ("parameters",{"sslmode":"require","sslrootcert":"system","channel_binding":"require"}),
 ])
 def test_production_readiness_fails_closed(diagnostic,field,value,caplog):

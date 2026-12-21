@@ -5,7 +5,7 @@ import { PRODUCT_NAME, SLOGAN } from '../brand'
 import { BrandMark } from '../components/DocumentArt'
 import { Link } from './Account'
 
-const repository = 'https://github.com/HariNaik-bit/AskMyDocs'
+const repository = 'https://github.com/HariNaik-bit/DocVertex-AI'
 const examples = [
   {
     label: 'Ask', icon: BookOpen, query: 'What happens to rainfall in the park?',

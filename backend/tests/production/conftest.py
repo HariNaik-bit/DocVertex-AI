@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 from secrets import token_urlsafe
 
@@ -10,6 +9,8 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
+from verification_environment import verification_env
+
 from app.api import auth, release
 from app.core.config import Settings
 from app.core.release_access import ReleaseBoundary
@@ -19,8 +20,8 @@ from app.services.preview_controls import SharedUsage
 
 @pytest.fixture(scope="session")
 def factory():
-    raw = os.environ.get("ASKMYDOCS_TEST_DATABASE_URL", "")
-    if not raw or os.environ.get("ASKMYDOCS_DISPOSABLE_TEST") != "1":
+    raw = verification_env("TEST_DATABASE_URL", "")
+    if not raw or verification_env("DISPOSABLE_TEST") != "1":
         pytest.skip("Use run-isolated-tests.py for an owned disposable database")
     url = postgres_url(raw)
     assert url.host == "127.0.0.1" and url.database == "postgres"

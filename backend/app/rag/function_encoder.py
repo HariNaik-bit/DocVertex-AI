@@ -36,7 +36,7 @@ class SentenceEncoder:
                 self.tokenizer.enable_padding(pad_id=0, pad_token="[PAD]")
                 options = ort.SessionOptions()
                 options.intra_op_num_threads = options.inter_op_num_threads = 1
-                with TemporaryDirectory(prefix="askmydocs-minilm-") as temporary:
+                with TemporaryDirectory(prefix="docvertex-minilm-") as temporary:
                     model = Path(temporary) / "model.onnx"
                     with gzip.open(ASSETS / "model.onnx.gz", "rb") as source, model.open("wb") as output:
                         copyfileobj(source, output)

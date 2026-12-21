@@ -212,7 +212,7 @@ def check_dependencies(factory, settings, library) -> bool:
                     raise ReadinessFailure(Category.SCHEMA_MISMATCH)
                 if session.execute(text("SELECT version_num FROM public.alembic_version")).scalars().all() != ["0008"]:
                     raise ReadinessFailure(Category.REVISION_MISMATCH)
-                if session.execute(text("SELECT version_num FROM askmydocs_preview_vercel.alembic_version")).scalars().all() not in (["0006"], ["0008"]):
+                if session.execute(text("SELECT version_num FROM askmydocs_preview_vercel.alembic_version")).scalars().all() != ["0006"]:
                     raise ReadinessFailure(Category.REVISION_MISMATCH)
             if checks.passed:
                 with checks.check("production_controls"):

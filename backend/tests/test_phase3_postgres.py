@@ -1,6 +1,5 @@
 """Integration tests against an isolated PostgreSQL schema, with Gemini mocked."""
 
-import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from pathlib import Path
@@ -15,14 +14,16 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.schema import CreateSchema, DropSchema
 
+from verification_environment import verification_env
+
 from app.core.config import Settings
 from app.database import postgres_url
 from app.main import create_app
 from app.models import Document, User, utcnow
 from conftest import FakeEncoder, make_pdf
 
-pytestmark = pytest.mark.skipif(not os.getenv("ASKMYDOCS_TEST_DATABASE_URL"),
-                                reason="set ASKMYDOCS_TEST_DATABASE_URL to an isolated PostgreSQL database")
+pytestmark = pytest.mark.skipif(not verification_env("TEST_DATABASE_URL"),
+                                reason="set DOCVERTEX_TEST_DATABASE_URL to an isolated PostgreSQL database")
 SESSION = {"X-AskMyDocs-Session": "1"}
 PASSWORD = "TestingPassword123"
 SAMPLE = make_pdf("The aquarium closes at 6 p.m.", "The observatory opens at 9 a.m.")
@@ -30,7 +31,7 @@ SAMPLE = make_pdf("The aquarium closes at 6 p.m.", "The observatory opens at 9 a
 
 @pytest.fixture(scope="module")
 def test_url():
-    url = postgres_url(os.environ["ASKMYDOCS_TEST_DATABASE_URL"])
+    url = postgres_url(verification_env("TEST_DATABASE_URL"))
     schema = f"phase3_{uuid4().hex}"
     engine = create_engine(url, hide_parameters=True)
     with engine.begin() as conn:

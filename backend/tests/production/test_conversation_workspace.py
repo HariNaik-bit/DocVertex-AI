@@ -1,6 +1,5 @@
 from datetime import datetime, timezone
 import json
-import os
 from pathlib import Path
 from statistics import median
 from time import perf_counter
@@ -12,6 +11,8 @@ from alembic import command
 from fastapi import HTTPException
 import pytest
 from sqlalchemy import inspect, select, text
+
+from verification_environment import verification_env
 
 from app.api import conversations
 from app.api.conversations import router
@@ -176,7 +177,7 @@ def test_cancelled_answer_does_not_save_message(workspace, factory, monkeypatch)
 
 def test_paged_conversation_query_budget(workspace, factory):
     client, owner, other = workspace
-    report = os.getenv("ASKMYDOCS_CONVERSATION_BENCHMARK")
+    report = verification_env("CONVERSATION_BENCHMARK")
     if not report:
         pytest.skip("Set an output path to run the disposable conversation benchmark.")
     owner_id = UUID(client.get("/api/private", headers=owner).json()["id"])

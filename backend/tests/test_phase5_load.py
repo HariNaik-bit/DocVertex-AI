@@ -1,17 +1,18 @@
 """Opt-in, bounded in-process benchmark against the isolated PostgreSQL fixture."""
 import json
-import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from time import perf_counter, process_time
 
 import pytest
 
+from verification_environment import verification_env
+
 from evaluation.metrics import latency
 from test_phase3_postgres import app, client, login, settings, signup, test_url, upload
 
 
-@pytest.mark.skipif(not os.getenv("ASKMYDOCS_LOAD_REPORT"), reason="opt-in benchmark")
+@pytest.mark.skipif(not verification_env("LOAD_REPORT"), reason="opt-in benchmark")
 def test_local_load(client, generator):
     email, registered = signup(client)
     assert registered.status_code == 201
@@ -48,5 +49,5 @@ def test_local_load(client, generator):
                          latency_ms=latency([elapsed_ms for _, _, elapsed_ms in results]),
                          endpoints={path: latency([ms for endpoint, _, ms in results if endpoint == path])
                                     for _, path, _ in work}))
-    Path(os.environ["ASKMYDOCS_LOAD_REPORT"]).write_text(json.dumps(runs, indent=2), encoding="utf-8")
+    Path(verification_env("LOAD_REPORT")).write_text(json.dumps(runs, indent=2), encoding="utf-8")
     assert all(run["errors"] == 0 for run in runs)
