@@ -1,9 +1,11 @@
 # DocVertex AI progress
 
-## Final release verification
+## DocVertex AI production release
 
-- Preserved the existing infrastructure and staged only the DocVertex AI redesign, branding, release tests and documentation. The public site is healthy at dpl_5suoYQBZDrsKJPWyjHRrToSyEnwJ. Keep this immutable deployment for rollback.
-- Local verification passed 31 frontend tests, the Vercel-configured build, and 214 backend tests, including the native onboarding and opt-in embedding paths. The native path exercised OCR, ONNX MiniLM, FAISS and recovered vectors. The protected Preview and candidate Linux CI are separate from Production. The CI trigger awaits approved GitHub push. [Release checkpoint](docs/docvertex-release.md)
+- Published approved release `2611e09` at Vercel deployment `dpl_C2ZVJoNrKK1jKjPNNP9i1mtVUqpH`. Public health and readiness returned HTTP 200. Signed-out requests to private APIs returned HTTP 401. The previous deployment `dpl_5suoYQBZDrsKJPWyjHRrToSyEnwJ` remains the rollback target.
+- Protected Preview initially returned HTTP 503. Its diagnostic deployment showed Neon rejecting the Preview password. The CA bundle and Supabase private-bucket checks passed. Updated only the existing Preview credential and redeployed the exact release. Authenticated readiness returned HTTP 200, and anonymous requests still redirect to Vercel sign-in.
+- Linux CI passed 214 backend tests, 31 frontend tests and the production build. The live synthetic workflow passed 24 checks, including native OCR, MiniLM and FAISS retrieval, isolated accounts, a correct Gemini citation, and branded Markdown, text and PDF exports. Removed the synthetic application records. The existing staging expiry handles the signed-upload cleanup.
+- The 18 live public-screen browser checks passed across three viewport sizes and both themes. No paid services, operational database migrations, or changes to real customer records were introduced. Phase 7 remains pending review of the 2.0 audit. [Release verification](docs/docvertex-release.md)
 
 ## Local DocVertex AI rebrand
 

@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "fluid": true,
+  "git": { "deploymentEnabled": { "main": false } },
   "buildCommand": "npm --prefix frontend ci && VITE_DIRECT_SUPABASE_UPLOADS=1 npm --prefix frontend run build",
   "functions": {
     "api/index.py": {

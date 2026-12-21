@@ -53,11 +53,13 @@ The browser and API share one HTTPS origin. PDFs are stored separately from acco
 4. For the disposable backend integration test, set `ASKMYDOCS_TEST_DATABASE_URL` to the disposable database and `ASKMYDOCS_DISPOSABLE_TEST=1`. Run the backend command from the [Linux workflow](.github/workflows/final-release.yml). It uses synthetic PDFs and isolates the Storage and Gemini provider calls.
 5. For a separate hosted instance, use the [Vercel FastAPI entry point](api/index.py), the [deployment configuration](vercel.json), and fresh credentials stored in the target environment. Use a private bucket, a scoped PostgreSQL role with strict TLS and a disposable schema for rehearsals. Apply Alembic only to your own database after reviewing the migration history. Keep credentials, invite tokens and PDFs out of Git.
 
-[Release CI](https://github.com/HariNaik-bit/AskMyDocs/actions/runs/49567480508) passed 70 native Linux backend tests using PostgreSQL 18, the frontend suite, and the Production build. Synthetic checks covered upload, OCR, stored-vector recovery, authentication, ownership, persistence and private search fallback. The release snapshot is [d24d9fa](https://github.com/HariNaik-bit/AskMyDocs/commit/d24d9fa2e346b5e9895488476c084046beeaf4d2).
+[Release CI](https://github.com/HariNaik-bit/AskMyDocs/actions/runs/50666319578) passed 214 Linux backend tests, 31 frontend tests and the production build. The native integration suite used disposable PostgreSQL and verified OCR, embeddings, FAISS and vector recovery.
 
 ## Release verification
 
-The local DocVertex AI release checkpoint records the smoke tests, protected preview, Linux CI and production rollback gates. [Release checklist](docs/docvertex-release.md)
+The [live DocVertex AI demo](https://askmydocs-production.vercel.app) runs approved release [2611e09](https://github.com/HariNaik-bit/AskMyDocs/commit/2611e09b7025cd39bfb76d121ce2e5e6328fa29a). The live synthetic smoke covered invitations, session refresh, user isolation, private PDF storage, OCR, semantic search, page citations, PDF reading, conversation history, and all three export formats. One consented Gemini request streamed the expected fact and citation. The 18 live public-screen browser checks covered desktop, tablet and mobile in both themes.
+
+The Production deployment is built from a checksum-verified bundle that includes the pinned MiniLM and OCR assets. Git updates to main leave that deployment in place. [Release and rollback record](docs/docvertex-release.md)
 
 ## Known limitations
 
