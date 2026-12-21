@@ -10,7 +10,7 @@ from app.services.readiness import Category, ReadinessFailure, bucket_failure_ca
 
 class SupabasePDFStorage:
     def __init__(self, origin: str, bucket: str, server_key: str, *, max_bytes: int,
-                 transport=None):
+                 namespace: str = "", transport=None):
         url = urlsplit(origin)
         if (url.scheme != "https" or not re.fullmatch(r"[a-z0-9-]{1,63}\.supabase\.co", url.netloc)
                 or url.path not in {"", "/"} or url.query or url.fragment):
@@ -19,8 +19,11 @@ class SupabasePDFStorage:
             raise ValueError("Use a private bucket with a lowercase, URL-safe name.")
         if not server_key or server_key.startswith("sb_publishable_") or max_bytes < 1:
             raise ValueError("A server-side Supabase key and a positive PDF limit are required.")
+        if namespace and not re.fullmatch(r"askmydocs_preview_[a-z0-9_]{1,30}", namespace):
+            raise ValueError("Use an isolated Preview storage namespace.")
         self.bucket = bucket
-        self.scope = f"{origin.rstrip('/')}/{bucket}"
+        self.namespace = f"{namespace}/" if namespace else ""
+        self.scope = f"{origin.rstrip('/')}/{bucket}" + (f"/{namespace}" if namespace else "")
         self.max_bytes = max_bytes
         self.reserve_read = None
         headers = {"apikey": server_key}
@@ -35,9 +38,8 @@ class SupabasePDFStorage:
             transport=transport,
         )
 
-    @staticmethod
-    def _key(owner: UUID, item: UUID) -> str:
-        return f"{owner.hex}/{item.hex}.pdf"
+    def _key(self, owner: UUID, item: UUID) -> str:
+        return f"{self.namespace}{owner.hex}/{item.hex}.pdf"
 
     def close(self):
         self._client.close()

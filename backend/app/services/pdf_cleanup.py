@@ -6,7 +6,7 @@ from logging import getLogger
 from sqlalchemy import select
 
 from app.core.config import Settings
-from app.database import session_factory
+from app.database import postgres_url, session_factory
 from app.models import Document, PendingPDFCleanup, utcnow
 from app.services.object_storage import SupabasePDFStorage
 
@@ -17,9 +17,13 @@ RETRY_INTERVAL = timedelta(minutes=15)
 def remote_pdf_storage(settings, *, transport=None):
     if not settings.supabase_storage_url:
         return None
+    namespace = ""
+    if settings.vercel_preview:
+        options = postgres_url(settings.database_url).query["options"]
+        namespace = options.removeprefix("-csearch_path=")
     return SupabasePDFStorage(settings.supabase_storage_url, settings.supabase_storage_bucket,
                               settings.supabase_storage_key, max_bytes=settings.max_pdf_mb * 1024 * 1024,
-                              transport=transport)
+                              namespace=namespace, transport=transport)
 
 
 def cleanup_ready_pdfs(db, storage, *, limit=5, storage_id=None):

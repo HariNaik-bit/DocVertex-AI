@@ -134,6 +134,7 @@ class Settings(BaseSettings):
                 "-pooler" in (database.host or "").split(".")[0]
                 or not re.fullmatch(r"-csearch_path=askmydocs_preview_[a-z0-9_]{1,30}",
                                     str(database.query.get("options", "")))
+                or database.query.get("options") == "-csearch_path=askmydocs_preview_vercel"
                 or database.query.get("channel_binding") != "require"
                 or database.query.get("sslrootcert") != "system"
             ):

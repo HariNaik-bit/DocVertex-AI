@@ -19,7 +19,7 @@ from app.services import readiness
 
 STABLE_HOST = "protected.example.invalid"
 GENERATED_HOST = "askmydocs-preview-abcdefghj-example.vercel.app"
-PREVIEW_SCHEMA = "askmydocs_preview_vercel"
+PREVIEW_SCHEMA = "askmydocs_preview_phase7"
 STORAGE_KEY = "sb_secret_synthetic-never-log-this"
 PASSWORD = "synthetic-db-password-never-log-this"
 TOKEN = "synthetic-token-never-log-this"
