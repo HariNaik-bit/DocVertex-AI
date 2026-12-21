@@ -6,12 +6,15 @@ import os
 
 from alembic import command
 from alembic.config import Config
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException, Depends
+from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.orm import sessionmaker
 
+from app.api.auth import protect_session_request
 from app.core.config import Settings
+from app.core.preview_health_host import PreviewHealthHostMiddleware
 from app.container_server import configure_environment
 from app.models import (User, ReleaseConsent, ReleaseInvitation,
                         GeminiCallReservation, PreviewUsageEvent, PendingPDFCleanup, utcnow)
@@ -206,6 +209,57 @@ def production_config(**updates):
 
 def test_valid_production_configuration():
     assert production_config().hosted
+
+
+MIGRATION_HOSTS = ["askmydocs-production.vercel.app", "docvertex-ai.vercel.app"]
+
+
+def test_approved_production_migration_pair():
+    origins = [f"https://{host}" for host in reversed(MIGRATION_HOSTS)]
+    settings = production_config(trusted_hosts=MIGRATION_HOSTS, cors_origins=origins)
+    assert settings.hosted
+
+
+@pytest.mark.parametrize("hosts, origins", [
+    (MIGRATION_HOSTS, [f"https://{MIGRATION_HOSTS[0]}"]),
+    (MIGRATION_HOSTS, [f"https://{MIGRATION_HOSTS[0]}"] * 2),
+    ([MIGRATION_HOSTS[0]] * 2, [f"https://{MIGRATION_HOSTS[0]}"]),
+    ([MIGRATION_HOSTS[0], "third.example.invalid"], [
+        f"https://{MIGRATION_HOSTS[0]}", "https://third.example.invalid"]),
+    (["example.invalid:443"], ["https://example.invalid:443"]),
+    (MIGRATION_HOSTS, [f"https://{MIGRATION_HOSTS[0]}", f"https://{MIGRATION_HOSTS[1]}/"]),
+])
+def test_rejects_noncanonical_production_migration_hosts(hosts, origins):
+    with pytest.raises(ValueError):
+        production_config(trusted_hosts=hosts, cors_origins=origins)
+
+
+def test_session_requests_are_same_origin_on_both_migration_hosts():
+    app = FastAPI()
+    app.state.settings = production_config(
+        trusted_hosts=MIGRATION_HOSTS, cors_origins=[f"https://{host}" for host in MIGRATION_HOSTS])
+    deployment_host = "immutable-release.example.invalid"
+    app.add_middleware(PreviewHealthHostMiddleware, allowed_hosts=MIGRATION_HOSTS,
+                       deployment_host=deployment_host)
+
+    @app.get("/ready")
+    def ready():
+        return {"status": "ready"}
+
+    @app.post("/session", dependencies=[Depends(protect_session_request)])
+    def session():
+        return {"status": "accepted"}
+
+    with TestClient(app) as client:
+        for host, other in (MIGRATION_HOSTS, list(reversed(MIGRATION_HOSTS))):
+            url = f"https://{host}/session"
+            marker = {"X-AskMyDocs-Session": "1"}
+            assert client.post(url, headers={**marker, "Origin": f"https://{host}"}).status_code == 200
+            assert client.post(url, headers={**marker, "Origin": f"https://{other}"}).status_code == 403
+            assert client.post(url, headers={"Origin": f"https://{host}"}).status_code == 403
+        assert client.get(f"https://{deployment_host}/ready").status_code == 200
+        assert client.post(f"https://{deployment_host}/session", headers=marker).status_code == 400
+        assert client.get("https://untrusted.example.invalid/ready").status_code == 400
 
 @pytest.mark.parametrize("patch",[
     {"vercel_preview":True},{"cron_secret":""},{"refresh_cookie_secure":False},

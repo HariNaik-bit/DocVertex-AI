@@ -111,10 +111,14 @@ class Settings(BaseSettings):
             if (self.supabase_storage_url != "https://lgimxeorcsofqoufbjdu.supabase.co"
                     or self.supabase_storage_bucket != "private-pdfs"):
                 raise ValueError("The release requires the existing private storage project")
-            if len(self.cors_origins) != 1 or len(self.trusted_hosts) != 1:
-                raise ValueError("Production requires a single approved origin and hostname")
-            if urlsplit(self.cors_origins[0]).hostname != self.trusted_hosts[0]:
-                raise ValueError("The production origin and hostname must agree")
+            hosts = set(self.trusted_hosts)
+            migration_hosts = {"askmydocs-production.vercel.app", "docvertex-ai.vercel.app"}
+            if len(hosts) != len(self.trusted_hosts) or (len(hosts) != 1 and hosts != migration_hosts):
+                raise ValueError("Production requires a single hostname or the approved migration pair")
+            if (len(self.cors_origins) != len(hosts)
+                    or set(self.cors_origins) != {f"https://{host}" for host in hosts}
+                    or {urlsplit(origin).hostname for origin in self.cors_origins} != hosts):
+                raise ValueError("Production origins must match the approved HTTPS hostnames")
         if self.app_env == "production":
             from app.database import postgres_url
 

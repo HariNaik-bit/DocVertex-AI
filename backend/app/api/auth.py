@@ -48,9 +48,13 @@ class AuthRateLimiter:
 
 def protect_session_request(request: Request):
     origin = request.headers.get("origin")
-    if request.headers.get("x-askmydocs-session") != "1" or (
-        origin and origin not in request.app.state.settings.cors_origins and origin != str(request.base_url).rstrip("/")
-    ):
+    settings = request.app.state.settings
+    if settings.vercel_production:
+        # The two public hosts have separate browser cookies during the cutover.
+        origin_allowed = origin == f"https://{request.url.hostname}" and origin in settings.cors_origins
+    else:
+        origin_allowed = origin in settings.cors_origins or origin == str(request.base_url).rstrip("/")
+    if request.headers.get("x-askmydocs-session") != "1" or (origin and not origin_allowed):
         raise HTTPException(403, "Session request rejected.")
 
 
