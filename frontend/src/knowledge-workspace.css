@@ -42,13 +42,11 @@
 [data-chat-workspace] .site-header .topbar-inner { min-height: 54px; }
 [data-chat-workspace] .release-footer { padding-block: 3px; }
 
-[data-chat-workspace] .workspace[data-phase7="true"] {
-  --navigation-track: 0px;
-  --knowledge-track: 0px;
+.app[data-chat-workspace] .workspace[data-phase7="true"] {
   display: grid;
   flex: 1;
   min-height: 0;
-  grid-template-columns: var(--navigation-track) var(--knowledge-track) minmax(0, 1fr);
+  grid-template-columns: var(--navigation-track, 0px) var(--knowledge-track, 0px) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   max-width: none;
   width: 100%;
@@ -165,14 +163,15 @@
 .workspace[data-phase7="true"] .document-status[data-ready="true"] { color: var(--status-ready); font-weight: 700; }
 .workspace[data-phase7="true"] .workspace-declaration { font-size: .77rem; }
 
-.workspace[data-phase7="true"] .chat {
+.app[data-chat-workspace] .workspace[data-phase7="true"] .chat {
   margin: 0;
   max-width: none;
   min-height: 0;
-  height: 100%;
+  flex: 1;
+  height: auto;
   background: var(--background);
 }
-.workspace[data-phase7="true"] .workspace-center { min-height: 0; }
+.workspace[data-phase7="true"] .workspace-center { display: flex; flex-direction: column; min-height: 0; }
 .workspace[data-phase7="true"] .chat .panel-title { flex-shrink: 0; background: var(--surface); }
 .assistant-mark { display: grid; place-items: center; color: var(--action-ink); background: var(--action); width: 32px; height: 32px; border-radius: 8px; }
 .assistant-heading { margin-inline-end: auto; min-width: 0; }
@@ -225,7 +224,7 @@ body:has(.workspace[data-phase7="true"] .chat-drawer[open]) { overflow: hidden; 
   .workspace[data-phase7="true"] .workspace-evidence > aside { height: 100%; overflow: auto; scrollbar-gutter: stable; }
 }
 @media (max-width: 1120px) {
-  [data-chat-workspace] .workspace[data-phase7="true"] { grid-template-columns: minmax(0, 1fr); }
+  .app[data-chat-workspace] .workspace[data-phase7="true"] { grid-template-columns: minmax(0, 1fr); }
   .workspace[data-phase7="true"] .workspace-center { grid-column: 1; }
   .workspace[data-phase7="true"] .composer { max-height: 65%; overflow-y: auto; }
   .workspace[data-phase7="true"] .workspace-evidence { position: absolute; padding: 0; border: 0; width: 0; height: 0; }
