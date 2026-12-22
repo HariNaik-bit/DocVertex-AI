@@ -1,5 +1,12 @@
 # DocVertex AI progress
 
+## Premium workspace production update
+
+- Released `f93cfe1` at deployment `dpl_75KQ5B98uQzPQFFP9yUsBRQQrVm2`. Both public hostnames passed health, readiness and signed-out protection checks. Database revision remains `0008`.
+- Passed exact Linux CI, the production build, all 36 frontend tests, 18 local responsive and accessibility checks, 59 protected Preview checks, and 62 Production checks.
+- Published the [release report and before-and-after screenshots](docs/premium-workspace-release.md). The previous deployment `dpl_FP8ARzd3FbCkCPpef8rEEDX9rCuK` is the UI rollback target.
+
+
 ## Final production release
 
 - Published Phase 7 from `afa20fb` at [docvertex-ai.vercel.app](https://docvertex-ai.vercel.app) on `dpl_FP8ARzd3FbCkCPpef8rEEDX9rCuK`. Both production hostnames remain active. PostgreSQL is at `0008`. The shared quota ledger remains at `0006`.

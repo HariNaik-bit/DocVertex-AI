@@ -23,13 +23,13 @@ Search by meaning, select an excerpt, then use **Matched pages** to move between
 These screenshots show the local DocVertex AI rebrand. The workspace views use a synthetic account, sample PDFs and simulated service responses.
 
 
-## Phase 7 workspace
+## Premium document workspace
 
-| Saved chat with citations | Mobile PDF reader |
+| Desktop workspace | Mobile workspace |
 | --- | --- |
-| ![DocVertex AI Phase 7 chat, search and evidence](docs/screenshots/docvertex-ai-phase7-workspace.jpg) | <img src="docs/screenshots/docvertex-ai-phase7-mobile-evidence.jpg" width="240" alt="Reading page two of a synthetic PDF in the hosted mobile workspace"> |
+| ![DocVertex Assistant, Knowledge Base and conversation history](docs/screenshots/premium-workspace/after-desktop.jpg) | <img src="docs/screenshots/premium-workspace/after-mobile.jpg" width="240" alt="DocVertex Assistant mobile workspace"> |
 
-These screenshots were captured from the hosted release using a synthetic account and an OCR fixture.
+The conversation stays in view while you open the library, browse history, or inspect PDF evidence. See the [before-and-after gallery](docs/premium-workspace-release.md#screenshots) for desktop, tablet and mobile.
 
 ## Features
 
@@ -87,7 +87,7 @@ In a second terminal at the repository root, run `npm --prefix frontend run dev`
 
 ## Verification and release
 
-[Production](https://docvertex-ai.vercel.app) and the [legacy hostname](https://askmydocs-production.vercel.app) serve Phase 7 commit [`afa20fb`](https://github.com/HariNaik-bit/DocVertex-AI/commit/afa20fbe5667f350645476b8d2a7a387a93fceae) at deployment `dpl_FP8ARzd3FbCkCPpef8rEEDX9rCuK`. The database is at revision `0008`. [Final Linux CI](https://github.com/HariNaik-bit/DocVertex-AI/actions/runs/50982689678) passed for this exact commit. Local verification passed 237 backend tests, 36 frontend tests and 24 browser checks. Live verification passed 59 protected Preview checks and 63 production checks, including native OCR, semantic search, saved chat history and citations.
+[Production](https://docvertex-ai.vercel.app) and the [legacy hostname](https://askmydocs-production.vercel.app) serve the workspace release [f93cfe1](https://github.com/HariNaik-bit/DocVertex-AI/commit/f93cfe1cc36b4313c09cb8e612c1e1e7fd986c19) at deployment `dpl_75KQ5B98uQzPQFFP9yUsBRQQrVm2`. The database remains at revision `0008`. [Linux CI](https://github.com/HariNaik-bit/DocVertex-AI/actions/runs/51048863407) passed. The [workspace release report](docs/premium-workspace-release.md) includes local and hosted checks, bundle sizes and rollback details.
 
 For verification on your own disposable database, set `DOCVERTEX_TEST_DATABASE_URL` and `DOCVERTEX_DISPOSABLE_TEST=1`, then run `python -m pytest tests --ignore=tests/production` followed by `python -m pytest tests/production` from `backend`. Use the pinned runtime assets from CI. Run `npm --prefix frontend test` and `npm --prefix frontend run build` from the root.
 
