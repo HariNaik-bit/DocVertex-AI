@@ -17,7 +17,7 @@ export default function Dashboard({ navigate }) {
     request('/api/analytics', { signal: controller.signal }).then(setAnalytics).catch(() => {})
     return () => controller.abort()
   }, [reload])
-  return <main className="dashboard-page">
+  return <div className="dashboard-page">
     <div className="dashboard-heading">
       <div><h1>Dashboard</h1><p className="muted">Your PDFs, conversations and indexing activity.</p></div>
       <div className="actions">
@@ -68,5 +68,5 @@ export default function Dashboard({ navigate }) {
       </section>}
       <EvaluationResults />
     </div>
-  </main>
+  </div>
 }

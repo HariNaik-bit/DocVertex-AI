@@ -1,4 +1,3 @@
-import { DocumentArt } from '../components/DocumentArt'
 import { Eye, EyeOff, ShieldCheck, UserRound, Palette } from 'lucide-react'
 import { useState } from 'react'
 import { Declarations, declarationsPayload, useRelease } from '../ReleaseAccess'
@@ -11,6 +10,14 @@ export function Link({ to, navigate, children, ...props }) {
       navigate(to)
     }
   }}>{children}</a>
+}
+
+export function ThemeSelect({ value, change }) {
+  return <label className="theme-select"><span>Theme</span>
+    <select value={value} onChange={event => change(event.target.value)}>
+      <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+    </select>
+  </label>
 }
 
 function PasswordField({ name, label, autocomplete, minimum }) {
@@ -26,7 +33,7 @@ function PasswordField({ name, label, autocomplete, minimum }) {
   </div>
 }
 
-export function AuthForm({ register, navigate, protectedRoute }) {
+export function AuthForm({ register, navigate, protectedRoute, destination = '/chat' }) {
   const restricted = useRelease()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -42,7 +49,7 @@ export function AuthForm({ register, navigate, protectedRoute }) {
         navigate('/login')
       } else {
         await login(payload)
-        navigate('/dashboard')
+        navigate(destination)
       }
     } catch (failure) {
       setError(failure.message)
@@ -51,11 +58,6 @@ export function AuthForm({ register, navigate, protectedRoute }) {
     }
   }
   return <main className="account-page auth-layout">
-    <section className="visual">
-      <DocumentArt secure={register} />
-      <h2>{register ? 'Your private PDF workspace.' : 'Every citation leads to a page.'}</h2>
-      <p>{register ? 'Keep documents and conversations in your own library.' : 'Pick up where you left off with your PDFs, searches and saved conversations.'}</p>
-    </section>
     <form className="panel account-card" onSubmit={submit}>
       <h1>{register ? 'Create an account' : 'Sign in'}</h1>
       {register && restricted && <p className="muted">Have your invitation ready. It must match the email address you use here.</p>}
@@ -76,7 +78,7 @@ export function AuthForm({ register, navigate, protectedRoute }) {
   </main>
 }
 
-export function Settings({ user, setUser, theme, setTheme, navigate }) {
+export function Settings({ user, setUser, theme, setTheme, navigate, openPrivacy }) {
   const [message, setMessage] = useState(null)
   const [busy, setBusy] = useState(false)
   async function save(event, password = false) {
@@ -102,7 +104,7 @@ export function Settings({ user, setUser, theme, setTheme, navigate }) {
     }
   }
 
-  return <main className="settings-page">
+  return <div className="settings-page">
     <header className="page-heading"><h1>Settings</h1><p className="muted">Manage your profile, password and workspace appearance.</p></header>
     {message && <p className={message.error ? 'inline-error' : ''} role={message.error ? 'alert' : 'status'}>{message.text}</p>}
     <form className="panel account-card" onSubmit={save}>
@@ -121,11 +123,12 @@ export function Settings({ user, setUser, theme, setTheme, navigate }) {
     </form>
     <section className="panel account-card">
       <h2 className="settings-label"><Palette size={18} /> Appearance</h2>
-      <label className="field">Theme<select value={theme} onChange={event => setTheme(event.target.value)}><option value="light">Light</option><option value="dark">Dark</option></select></label>
+      <ThemeSelect value={theme} change={setTheme} />
+      {openPrivacy && <button className="button secondary" type="button" onClick={openPrivacy}>Privacy &amp; usage</button>}
       <button className="button secondary" type="button" onClick={async () => {
         try { await logout(); navigate('/login') }
         catch (error) { setMessage({ text: error.message, error: true }) }
       }}>Sign out</button>
     </section>
-  </main>
+  </div>
 }

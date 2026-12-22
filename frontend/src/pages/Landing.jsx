@@ -48,7 +48,7 @@ function Demo() {
   const sample = examples[mode]
   return <section className="product-demo" id="product-demo" aria-label="Interactive product demo">
     <header className="demo-toolbar">
-      <div className="demo-window" aria-hidden="true"><i /><i /><i /></div>
+
       <span>Field research workspace</span><small>Synthetic demo</small>
     </header>
     <div className="demo-modes" role="group" aria-label="Demo mode">
@@ -93,12 +93,12 @@ const questions = [
 ]
 
 export default function Landing({ navigate, user, openPrivacy, restricted }) {
-  const entry = user ? '/dashboard' : '/register'
+  const entry = user ? '/chat' : '/register'
   const entryLabel = user ? 'Open workspace' : 'Create account'
   return <main id="main-content" className="product-page" tabIndex={-1}>
     <div className="hero-section">
       <div className="hero-copy">
-        <p className="product-kicker"><span /> Document intelligence</p>
+
         <h1>Where documents<br /> <em>meet intelligence.</em></h1>
         <p>Search scanned and digital documents, ask questions in plain language, and jump straight to the page that supports each answer.</p>
         <div className="hero-actions">
@@ -110,20 +110,20 @@ export default function Landing({ navigate, user, openPrivacy, restricted }) {
     </div>
 
     <section className="product-section capabilities" id="features" aria-labelledby="features-title">
-      <div className="section-heading"><p className="product-kicker">Features</p><h2 id="features-title">From first scan to final citation</h2></div>
+      <div className="section-heading"><h2 id="features-title">From first scan to final citation</h2></div>
       <div className="capabilities-grid">{workflows.map(([Icon, title, description]) =>
         <article key={title}><span className="feature-icon"><Icon size={22} /></span><h3>{title}</h3><p>{description}</p></article>
       )}</div>
     </section>
 
     <section className="product-section process-section" id="how-it-works" aria-labelledby="process-title">
-      <div className="section-heading"><p className="product-kicker">How it works</p><h2 id="process-title">Follow an answer back to its source</h2>
+      <div className="section-heading"><h2 id="process-title">Follow an answer back to its source</h2>
         <p>Retrieval-augmented generation (RAG) gives the AI evidence from your own PDFs to work with.</p>
       </div>
       <ol className="process-track">
-        <li><span>01</span><strong>Index</strong><p>Extract the text from each page. OCR reads pages that are images.</p></li>
-        <li><span>02</span><strong>Retrieve</strong><p>Find passages relevant to your question in the PDFs you selected.</p></li>
-        <li><span>03</span><strong>Verify</strong><p>Open a citation and check the quoted passage on the original page.</p></li>
+        <li><strong>Index</strong><p>Extract the text from each page. OCR reads pages that are images.</p></li>
+        <li><strong>Retrieve</strong><p>Find passages relevant to your question in the PDFs you selected.</p></li>
+        <li><strong>Verify</strong><p>Open a citation and check the quoted passage on the original page.</p></li>
       </ol>
     </section>
 
@@ -141,7 +141,7 @@ export default function Landing({ navigate, user, openPrivacy, restricted }) {
     </section>
 
     <section className="product-section faq-section" id="faq" aria-labelledby="faq-title">
-      <div className="section-heading"><p className="product-kicker">FAQ</p><h2 id="faq-title">Common questions</h2></div>
+      <div className="section-heading"><h2 id="faq-title">Common questions</h2></div>
       <div className="faq-list">{questions.map(([question, answer]) =>
         <details key={question}><summary>{question}<ChevronDown size={17} /></summary><p>{answer}</p></details>
       )}</div>

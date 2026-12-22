@@ -1,7 +1,7 @@
 import { FileText, Files, Plus, Search, Trash2, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 
-const stageLabels = {
+export const stageLabels = {
   uploading: 'Uploading',
   processing: 'Waiting for server',
   queued: 'Queued for processing',
@@ -32,7 +32,7 @@ export default function DocumentSidebar({ documents, selected, toggle, selectAll
 
   return (
     <aside className="panel library" aria-label="Document library">
-      <div className="panel-title"><Files size={18} /><h2>{compact ? 'Knowledge Base' : 'Library'}</h2><span className="count">{documents.length}</span></div>
+      <div className="panel-title"><Files size={18} /><h2>{compact ? 'PDF library' : 'Library'}</h2><span className="count">{documents.length}</span></div>
       {requireDeclaration && <label className="workspace-declaration">
         <input type="checkbox" checked={eligible} disabled={!!uploadState} onChange={event => {
           setEligible(event.target.checked)

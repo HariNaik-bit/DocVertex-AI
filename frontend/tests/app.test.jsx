@@ -143,3 +143,21 @@ test('changing conversations aborts an in-flight answer and ignores a late respo
   expect(window.location.pathname).toBe('/chat/c2')
   expect(screen.queryByText('Late first answer')).toBeNull()
 })
+
+test('standard sign-in opens New Chat without requesting an answer', async () => {
+  const fetcher = open('/login', url => {
+    if (url.endsWith('/refresh')) return reply({ detail: 'Session expired' }, 401)
+    if (url.endsWith('/login')) return reply(token)
+    if (url === '/health') return reply({ status: 'ok' })
+    if (url === '/api/documents') return reply([doc])
+    if (url.startsWith('/api/conversations/index?')) return reply({ items: [], next_cursor: null })
+  })
+  const button = await screen.findByRole('button', { name: 'Sign in', exact: true })
+  fireEvent.change(screen.getByLabelText('Email address'), { target: { value: user.email } })
+  fireEvent.change(screen.getByLabelText('Password', { exact: true }), { target: { value: 'Password12345' } })
+  fireEvent.click(button)
+  expect(await screen.findByRole('heading', { name: 'What are you reading?' })).toBeTruthy()
+  expect(window.location.pathname).toBe('/chat')
+  expect(localStorage.getItem('askmydocs-theme')).toBe('system')
+  expect(fetcher.mock.calls.some(([url]) => url.startsWith('/api/chat/'))).toBe(false)
+})

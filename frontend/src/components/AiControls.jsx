@@ -9,7 +9,7 @@ export default function AiControls({ options, setOptions, setQuestion, disabled 
     keywords: 'Extract important keywords from the selected documents.',
   }
   return <details className="ai-tools">
-    <summary>AI tools <span className="muted">· {options.tool || 'Auto'}</span></summary>
+    <summary>AI tools {options.tool && options.tool !== 'auto' && <span className="muted">· {options.tool}</span>}</summary>
     <div className="actions">
       <label>Tool <select value={options.tool || 'auto'} disabled={disabled} onChange={event => {
         change('tool', event.target.value)
