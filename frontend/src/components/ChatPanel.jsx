@@ -112,9 +112,9 @@ export default function ChatPanel({ turns, question, setQuestion, ask, regenerat
             const source = sources[index]
             if (!source) return null
             const available = openSource && documents?.some(doc => doc.id === source.document_id)
-            const label = source.document_name + ', page ' + source.page
             const caption = oneDocument
-              ? 'p. ' + source.page : source.document_name + ' · p. ' + source.page
+              ? 'Page ' + source.page : source.document_name + ' · Page ' + source.page
+            const label = oneDocument ? source.document_name + ', ' + caption : caption
             return available ? <button key={key} type="button" className="summary-source page-chip"
               title={label} aria-label={'Open ' + label} onClick={() => openSource(source)}>{caption}</button>
               : <span key={key} className="summary-source page-chip" title={label}>{caption}</span>

@@ -50,7 +50,7 @@ test('extractive summary opens exact inline citations and groups all excerpts by
     question="" openPage={openPage} />)
   expect(screen.getByText('Extractive summary · Private')).toBeTruthy()
   expect(screen.getByRole('heading', { name: 'Key concepts' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Open Field.pdf, page 2' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Open Field.pdf, Page 2' }))
   expect(openPage).toHaveBeenCalledExactlyOnceWith(second, turn.citations)
   const evidence = screen.getByText('Supporting evidence · 2 pages').parentElement
   expect(evidence.querySelectorAll('.summary-evidence-page')).toHaveLength(2)
