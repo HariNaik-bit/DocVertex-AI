@@ -141,11 +141,12 @@ class RagEngine:
         answer, citations, support = INSUFFICIENT, [], "insufficient"
         labels = {}
         multiple_documents = len({doc.id for doc, _ in hits}) > 1
+        comparison = payload.get("response_mode") == "comparison"
         excerpts = []
         for i, (doc, chunk) in enumerate(hits, 1):
             labels.setdefault(doc.id, chr(65 + len(labels)))
             excerpt = {"source_id": i, "text": chunk.text}
-            if multiple_documents or payload.get('response_mode') == 'comparison':
+            if multiple_documents or comparison:
                 excerpt["document"] = labels[doc.id]
             excerpts.append(excerpt)
         context = {**payload, "excerpts": excerpts}
@@ -173,10 +174,18 @@ class RagEngine:
             candidate = normalize_source_markers(generated.answer, {item.source_id for item in generated.evidence})
             citations = verified_citations(generated.evidence, hits, answer=candidate) if candidate else []
             support = assess(candidate, citations, payload["question"],
-                             labels if payload.get("response_mode") == "comparison" else None)
+                             labels if multiple_documents or comparison else None)
             verification += (perf_counter() - start) * 1000
             if citations and support != "insufficient":
                 answer = candidate.strip()
+                if multiple_documents and not comparison:
+                    named = {label.upper() for label in re.findall(
+                        r"\b(?:document|report)\s+([A-Z])\b", answer, re.I)}
+                    sources = {citation.document_id: citation.document_name for citation in citations}
+                    legend = [f"- Document {labels[identity]}: {name}" for identity, name in sources.items()
+                              if labels[identity] in named]
+                    if legend:
+                        answer += "\n\n" + "\n".join(legend)
                 if support == "partial" and allow_retry:
                     answer = "Some claims have limited supporting evidence.\n\n" + answer
                 break

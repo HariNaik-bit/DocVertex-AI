@@ -179,3 +179,40 @@ def test_hosted_private_catalogs_and_follow_ups_keep_evidence(environment):
 
     result = rag.answer_for_documents(AskRequest(question="What is project P18?"), [pdf])
     assert result.model_calls == 0 and not result.citations and INSUFFICIENT in result.answer
+
+
+def test_focused_answer_checks_conflicting_values_against_the_named_documents():
+    from time import perf_counter
+    from app.rag.index import Chunk
+
+    first, second = (
+        (DocumentInfo(id=uuid4(), name=name, size=100, page_count=1, chunk_count=1), Chunk(1, excerpt))
+        for name, excerpt in [
+            ("Forecast.pdf", "The observation deck closes at 16:00."),
+            ("Schedule.pdf", "The observation deck closes at 17:00."),
+        ]
+    )
+
+    class Provider:
+        reply = "Document A closes at 17:00; Document B closes at 16:00."
+
+        def generate(self, payload):
+            return GeneratedAnswer(answer=self.reply, insufficient=False, evidence=[
+                Evidence(source_id=1, quote=first[1].text), Evidence(source_id=2, quote=second[1].text),
+            ])
+
+    provider = Provider()
+    rag = RagEngine(Settings(_env_file=None), provider, ToyEncoder())
+    question = {"question": "When does the observation deck close?", "response_mode": "focused"}
+    wrong = rag.generate_verified(question, [first, second], deadline=perf_counter() + 3)
+    assert wrong.answer == INSUFFICIENT and not wrong.citations
+
+    provider.reply = "Document A closes at 16:00; Document B closes at 17:00. The notices disagree."
+    answer = rag.generate_verified(question, [first, second], deadline=perf_counter() + 3)
+    assert answer.support == "supported"
+    assert "The notices disagree." in answer.answer
+    assert "Document A: Forecast.pdf" in answer.answer
+    assert "Document B: Schedule.pdf" in answer.answer
+    assert [(citation.document_name, citation.page) for citation in answer.citations] == [
+        ("Forecast.pdf", 1), ("Schedule.pdf", 1),
+    ]
