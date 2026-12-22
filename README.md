@@ -10,26 +10,11 @@ Upload eligible PDFs, search for relevant passages, and open the exact cited pag
 
 ## Workspace tour
 
-![DocVertex AI landing page in dark mode](docs/screenshots/docvertex-ai-landing-dark.jpg)
-
-Search by meaning, select an excerpt, then use **Matched pages** to move between results or **All pages** to read the surrounding context.
-
-![A search for rainwater with two matching passages and a PDF preview](docs/screenshots/docvertex-ai-semantic-search-light.jpg)
-
-| Chat with sources | Mobile dashboard |
+| New Chat | Document conversation |
 | --- | --- |
-| ![A saved conversation with a citation and Gemini opt-in unchecked](docs/screenshots/docvertex-ai-chat-dark.jpg) | <img src="docs/screenshots/docvertex-ai-dashboard-mobile.jpg" width="200" alt="Recent PDFs and conversations on a phone"> |
+| ![New Chat with a centered composer and history sidebar](docs/screenshots/conversation-workspace/after-new-chat-desktop-light.jpg) | ![Saved conversation with evidence controls in dark mode](docs/screenshots/conversation-workspace/after-conversation-desktop-dark.jpg) |
 
-These screenshots show the local DocVertex AI rebrand. The workspace views use a synthetic account, sample PDFs and simulated service responses.
-
-
-## Premium document workspace
-
-| Desktop workspace | Mobile workspace |
-| --- | --- |
-| ![DocVertex Assistant, Knowledge Base and conversation history](docs/screenshots/premium-workspace/after-desktop.jpg) | <img src="docs/screenshots/premium-workspace/after-mobile.jpg" width="240" alt="DocVertex Assistant mobile workspace"> |
-
-The conversation stays in view while you open the library, browse history, or inspect PDF evidence. See the [before-and-after gallery](docs/premium-workspace-release.md#screenshots) for desktop, tablet and mobile.
+The sidebar keeps chat history and Documents close at hand. The account menu opens Dashboard, Evaluation and Settings. The PDF reader and attachment drawer open on demand. See the [desktop and mobile screenshot gallery](docs/conversation-workspace-release.md#screenshots).
 
 ## Features
 
@@ -87,7 +72,7 @@ In a second terminal at the repository root, run `npm --prefix frontend run dev`
 
 ## Verification and release
 
-[Production](https://docvertex-ai.vercel.app) and the [legacy hostname](https://askmydocs-production.vercel.app) serve the workspace release [f93cfe1](https://github.com/HariNaik-bit/DocVertex-AI/commit/f93cfe1cc36b4313c09cb8e612c1e1e7fd986c19) at deployment `dpl_75KQ5B98uQzPQFFP9yUsBRQQrVm2`. The database remains at revision `0008`. [Linux CI](https://github.com/HariNaik-bit/DocVertex-AI/actions/runs/51048863407) passed. The [workspace release report](docs/premium-workspace-release.md) includes local and hosted checks, bundle sizes and rollback details.
+[Production](https://docvertex-ai.vercel.app) and the [legacy hostname](https://askmydocs-production.vercel.app) serve the conversation workspace release [708d0a9](https://github.com/HariNaik-bit/DocVertex-AI/commit/708d0a971f74f75d40ca11653a634b286532543a) at deployment `dpl_CNnZ9hEry2zCQo9A4HvgGNbm8Vj9`. The database remains on `0008`. [Exact Linux CI](https://github.com/HariNaik-bit/DocVertex-AI/actions/runs/51054710750) passed. The [release report](docs/conversation-workspace-release.md) records the browser, hosted, bundle and rollback results.
 
 For verification on your own disposable database, set `DOCVERTEX_TEST_DATABASE_URL` and `DOCVERTEX_DISPOSABLE_TEST=1`, then run `python -m pytest tests --ignore=tests/production` followed by `python -m pytest tests/production` from `backend`. Use the pinned runtime assets from CI. Run `npm --prefix frontend test` and `npm --prefix frontend run build` from the root.
 

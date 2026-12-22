@@ -1,5 +1,12 @@
 # DocVertex AI progress
 
+## Conversation workspace production release
+
+- Released `708d0a9` at deployment `dpl_CNnZ9hEry2zCQo9A4HvgGNbm8Vj9`. Both production hostnames passed health, readiness and signed-out protection checks. Database revision remains `0008`.
+- Verified exact Linux CI, 37 frontend tests, 50 responsive browser checks, 59 protected Preview checks and 62 Production checks. Production smoke used zero Gemini calls.
+- Published the [release report and screenshot gallery](docs/conversation-workspace-release.md). The previous deployment `dpl_75KQ5B98uQzPQFFP9yUsBRQQrVm2` remains the rollback target.
+
+
 ## Premium workspace production update
 
 - Released `f93cfe1` at deployment `dpl_75KQ5B98uQzPQFFP9yUsBRQQrVm2`. Both public hostnames passed health, readiness and signed-out protection checks. Database revision remains `0008`.
