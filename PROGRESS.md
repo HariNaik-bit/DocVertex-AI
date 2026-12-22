@@ -1,5 +1,12 @@
 # DocVertex AI progress
 
+## Monochrome workspace and private retrieval release
+
+- Released `4ddf875` at deployment `dpl_J15tH28GVSzmTVTpQekfM22vALKA`. Both production hostnames passed health, readiness and signed-out protection checks. Database revision remains `0008`.
+- Verified exact Linux CI, 38 frontend tests, 54 responsive browser checks, 59 protected Preview checks and 62 Production checks. Production smoke used zero Gemini calls.
+- Published the [release report and screenshot gallery](docs/monochrome-release.md). The previous deployment `dpl_CNnZ9hEry2zCQo9A4HvgGNbm8Vj9` remains the rollback target.
+
+
 ## Conversation workspace production release
 
 - Released `708d0a9` at deployment `dpl_CNnZ9hEry2zCQo9A4HvgGNbm8Vj9`. Both production hostnames passed health, readiness and signed-out protection checks. Database revision remains `0008`.

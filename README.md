@@ -12,9 +12,9 @@ Upload eligible PDFs, search for relevant passages, and open the exact cited pag
 
 | New Chat | Document conversation |
 | --- | --- |
-| ![New Chat with a centered composer and history sidebar](docs/screenshots/conversation-workspace/after-new-chat-desktop-light.jpg) | ![Saved conversation with evidence controls in dark mode](docs/screenshots/conversation-workspace/after-conversation-desktop-dark.jpg) |
+| ![New Chat with a centered composer and history sidebar](docs/screenshots/monochrome/after-new-chat-desktop-light.jpg) | ![Saved conversation with evidence controls in dark mode](docs/screenshots/monochrome/after-conversation-desktop-dark.jpg) |
 
-The sidebar keeps chat history and Documents close at hand. The account menu opens Dashboard, Evaluation and Settings. The PDF reader and attachment drawer open on demand. See the [desktop and mobile screenshot gallery](docs/conversation-workspace-release.md#screenshots).
+The monochrome sidebar keeps your chat history and pins. The account menu opens Documents, archived conversations, Dashboard, Evaluation and Settings. Attach PDFs with the plus button or open their reader on demand. See the [desktop and mobile screenshot gallery](docs/monochrome-release.md#screenshots).
 
 ## Features
 
@@ -72,7 +72,7 @@ In a second terminal at the repository root, run `npm --prefix frontend run dev`
 
 ## Verification and release
 
-[Production](https://docvertex-ai.vercel.app) and the [legacy hostname](https://askmydocs-production.vercel.app) serve the conversation workspace release [708d0a9](https://github.com/HariNaik-bit/DocVertex-AI/commit/708d0a971f74f75d40ca11653a634b286532543a) at deployment `dpl_CNnZ9hEry2zCQo9A4HvgGNbm8Vj9`. The database remains on `0008`. [Exact Linux CI](https://github.com/HariNaik-bit/DocVertex-AI/actions/runs/51054710750) passed. The [release report](docs/conversation-workspace-release.md) records the browser, hosted, bundle and rollback results.
+[Production](https://docvertex-ai.vercel.app) and the [legacy hostname](https://askmydocs-production.vercel.app) serve the monochrome workspace release [4ddf875](https://github.com/HariNaik-bit/DocVertex-AI/commit/4ddf875424f558c48bc19bcc305ee8b91dd1e4a1) at deployment `dpl_J15tH28GVSzmTVTpQekfM22vALKA`. The database remains on `0008`. [Exact Linux CI](https://github.com/HariNaik-bit/DocVertex-AI/actions/runs/51061296075) passed. The [release report](docs/monochrome-release.md) records the browser, hosted, bundle and rollback results.
 
 For verification on your own disposable database, set `DOCVERTEX_TEST_DATABASE_URL` and `DOCVERTEX_DISPOSABLE_TEST=1`, then run `python -m pytest tests --ignore=tests/production` followed by `python -m pytest tests/production` from `backend`. Use the pinned runtime assets from CI. Run `npm --prefix frontend test` and `npm --prefix frontend run build` from the root.
 
