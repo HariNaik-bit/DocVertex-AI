@@ -123,6 +123,7 @@ export default function ChatPanel({ turns, question, setQuestion, ask, regenerat
             <div className="question-bubble">{turn.question}</div>
             <div className="answer">
               <div className="answer-label"><Sparkles size={16} /> {turn.answer_origin === 'extractive' ? 'Extractive summary · Private' :
+                turn.answer_origin === 'gemini_extractive' ? 'Gemini summary · Verified excerpts' :
                 turn.answer_origin === 'gemini' ? (turn.tool === 'comparison' ? 'Gemini comparison' : 'Gemini summary') :
                 turn.model_calls > 0 ? 'Gemini answer' :
                 turn.tool === 'catalog' ? 'Extracted from your PDFs' :

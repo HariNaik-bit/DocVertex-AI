@@ -63,7 +63,7 @@ class Answer(BaseModel):
     model_calls: int = 0
     total_ms: float = 0
     routing_ms: float = 0
-    answer_origin: Literal["extractive", "gemini"] | None = None
+    answer_origin: Literal["extractive", "gemini", "gemini_extractive"] | None = None
     provider_status: Literal["off", "restricted", "unreadable", "screening_error", "quota", "unavailable", "unverified"] | None = None
     inline_sources: list[Citation] = Field(default_factory=list)
     verification_status: Literal["empty", "unknown_source", "unmatched_excerpt", "unsupported_claim",

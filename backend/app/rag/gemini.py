@@ -28,6 +28,8 @@ Main conclusions. Do not number the headings. Keep each concise, respect the req
 If conclusions are missing, say so rather than drawing new ones. For summaries and comparisons,
 end each factual bullet or paragraph with [n] using the supporting source_id in brackets.
 Use multiple [n] markers when citing multiple excerpts. Include an exact quote in evidence for every marker.
+For summaries with coverage_source_ids, also quote one relevant passage for every listed source
+that contains useful material. Write only key facts that the exact quotes substantiate.
 If supplied sources disagree about the same fact, identify the differing claims by document label,
 quote evidence for each, and leave the disagreement unresolved.
 For comparison, report criteria, findings by document label, similarities, differences, conflicts

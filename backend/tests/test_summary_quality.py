@@ -169,3 +169,18 @@ def test_distinct_quotes_from_one_chunk_each_get_their_own_inline_reference():
     assert result.answer_origin == "gemini"
     assert [item.excerpt for item in result.inline_sources] == [one, two]
     assert "[source:1]" in result.answer and "[source:2]" in result.answer
+
+
+def test_gemini_can_select_a_structured_summary_without_reusing_unsupported_claims():
+    one = "Solar batteries power the weather station."
+    two = "The Polaris weather station calibration code is 7319."
+    doc = document("technical.pdf", Chunk(1, one), Chunk(2, two))
+    rag = engine()
+    rag.generator.generate.return_value = GeneratedAnswer(insufficient=False,
+        answer="The calibration code is 8129. [2]",
+        evidence=[{"source_id": 1, "quote": one}, {"source_id": 2, "quote": two}])
+    result = answer(rag, "Summarize this PDF", [doc], gemini_consent=True)
+    assert result.answer_origin == "gemini_extractive" and result.model_calls == 1
+    assert "8129" not in result.answer and "7319" in result.answer
+    assert {item.page for item in result.inline_sources} == {1, 2}
+    assert result.verification_status == "unsupported_claim"

@@ -7,7 +7,7 @@ from app.rag.function_encoder import SentenceEncoder
 from app.rag.index import Chunk
 from app.rag.retrieval import IDENTIFIER, NUMBERED_LINE, catalog_table_item, retrieve, table_cells, topic_words
 from app.rag.tools import action_plan, select_tool
-from app.rag.extractive_summary import summarize_locally
+from app.rag.extractive_summary import summarize_locally, summary_from_verified_quotes
 from app.rag.summary_sources import INLINE_SOURCE, source_marker
 from app.rag.verification import assess, numeric_claims
 from app.rag.gemini import GeminiBudgetExceeded, GeminiGenerator, ProviderUnavailable
@@ -167,6 +167,7 @@ class RagEngine:
         labels = {}
         inline_sources = []
         verification_status = None
+        answer_origin = None
         multiple_documents = len({doc.id for doc, _ in hits}) > 1
         comparison = payload.get("response_mode") == "comparison"
         excerpts = []
@@ -178,6 +179,12 @@ class RagEngine:
                 excerpt["document"] = labels[doc.id]
             excerpts.append(excerpt)
         context = {**payload, "excerpts": excerpts}
+        if payload.get("response_mode") == "summary":
+            page_sources = {}
+            for index, (doc, chunk) in enumerate(hits, 1):
+                page_sources.setdefault((doc.id, chunk.page), index)
+            if len(page_sources) <= 16:
+                context["coverage_source_ids"] = list(page_sources.values())
         for _ in range(min(self.settings.agent_max_calls, 2 if allow_retry else 1)):
             remaining = deadline - perf_counter()
             if remaining <= 0 or (cancelled and cancelled()):
@@ -218,6 +225,13 @@ class RagEngine:
                     verification_status = "misattributed_claim"
                 else:
                     candidate, inline_sources = annotated
+            if (inline_citations and payload.get("response_mode") == "summary" and citations
+                    and verification_status == "unsupported_claim"):
+                repaired = summary_from_verified_quotes(citations, hits)
+                if repaired:
+                    candidate, inline_sources = repaired
+                    support = "supported"
+                    answer_origin = "gemini_extractive"
             verification += (perf_counter() - start) * 1000
             if citations and support != "insufficient":
                 answer = candidate.strip()
@@ -241,7 +255,7 @@ class RagEngine:
         return Answer(
             answer=answer, citations=citations, retrieval_ms=0, generation_ms=round(generation, 2),
             verification_ms=round(verification, 2), support=support, model_calls=calls, retrieved_chunks=len(hits),
-            inline_sources=inline_sources, verification_status=verification_status,
+            inline_sources=inline_sources, verification_status=verification_status, answer_origin=answer_origin,
         )
 
     def search(self, question, documents):

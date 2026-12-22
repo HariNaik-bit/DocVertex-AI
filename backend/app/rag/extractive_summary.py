@@ -66,6 +66,63 @@ def candidate_passages(records):
     return candidates
 
 
+def choose(choices, inline_sources, count):
+    selected = {(item.document_id, item.excerpt) for item in inline_sources}
+    selected_pages = {(item.document_id, item.page) for item in inline_sources}
+    output = []
+    for _ in range(count):
+        unused = [(citation, heading) for citation, heading in choices
+                  if (citation.document_id, citation.excerpt) not in selected]
+        if not unused:
+            break
+        citation, _ = min(unused, key=lambda item: (item[0].document_id, item[0].page) in selected_pages)
+        selected.add((citation.document_id, citation.excerpt))
+        selected_pages.add((citation.document_id, citation.page))
+        inline_sources.append(citation)
+        output.append(f"- {markdown_literal(citation.excerpt)} {source_marker(len(inline_sources) - 1)}")
+    return output
+
+
+def summary_outline(candidates, inline_sources):
+    conclusions = [item for item in candidates if CONCLUSION.search(item[1])]
+    concepts = [item for item in candidates if item not in conclusions and CONCEPT.search(item[0].excerpt)]
+    priority = [item for item in candidates if item not in conclusions and item not in concepts]
+    overview = choose(priority or concepts or conclusions, inline_sources, 1)
+    main = choose(conclusions, inline_sources, 2)
+    definitions = choose(concepts, inline_sources, 2)
+    topics = choose(priority or candidates, inline_sources, 3)
+    sections = [
+        ("Document overview", overview),
+        ("Important topics", topics or ["No additional representative passages were identified."]),
+        ("Key concepts", definitions or ["No explicit definitions were identified in these excerpts."]),
+        ("Main conclusions", main or ["No conclusion section was identified in the selected text."]),
+    ]
+    return "\n\n".join(f"### {title}\n\n" + "\n".join(lines) for title, lines in sections if lines)
+
+
+def summary_from_verified_quotes(citations, hits):
+    # Keep Gemini's exact evidence selection and discard any unverified generated prose.
+    # Recover structure from the underlying chunks rather than model-provided page labels.
+    regions = defaultdict(list)
+    for doc, chunk in hits:
+        regions[(doc.id, chunk.page)].append(chunk.text)
+    candidates = []
+    for citation in citations:
+        if DIRECTIVE.search(citation.excerpt):
+            continue
+        texts = regions[(citation.document_id, citation.page)]
+        heading = next((text.splitlines()[0].removeprefix("Section: ") for text in texts
+                        if text.startswith("Section: ") and citation.excerpt in " ".join(text.split())), "")
+        candidates.append((citation, heading))
+    if not candidates:
+        return None
+    inline_sources = []
+    answer = summary_outline(candidates, inline_sources)
+    if {(item.document_id, item.page) for item in inline_sources} != set(regions):
+        return None
+    return "Gemini selected these excerpts. The wording below comes from the PDFs.\n\n" + answer, inline_sources
+
+
 def summarize_locally(engine, request, documents, tool, provider_status):
     from app.services.workspace import INSUFFICIENT, PROVIDER_NOTICES
 
@@ -80,21 +137,6 @@ def summarize_locally(engine, request, documents, tool, provider_status):
     citations = [Citation(document_id=doc.id, document_name=doc.name, page=chunk.page, excerpt=chunk.text)
                  for doc, chunk in records if not DIRECTIVE.search(chunk.text)]
     inline_sources = []
-    selected = set()
-    selected_pages = set()
-
-    def choose(choices, count):
-        output = []
-        for _ in range(count):
-            unused = [(citation, heading) for citation, heading in choices if (citation.document_id, citation.excerpt) not in selected]
-            if not unused:
-                break
-            citation, _ = min(unused, key=lambda item: (item[0].document_id, item[0].page) in selected_pages)
-            selected.add((citation.document_id, citation.excerpt))
-            selected_pages.add((citation.document_id, citation.page))
-            inline_sources.append(citation)
-            output.append(f"- {markdown_literal(citation.excerpt)} {source_marker(len(inline_sources) - 1)}")
-        return output
 
     if tool == "comparison" and len(documents) < 2:
         body = "Select at least two PDFs to compare."
@@ -103,25 +145,12 @@ def summarize_locally(engine, request, documents, tool, provider_status):
     elif tool == "comparison":
         sections = ["### Comparison by document\n\nThese are excerpts from each PDF. Differences in wording alone do not establish a contradiction."]
         for document in documents:
-            excerpt_lines = choose([item for item in candidates if item[0].document_id == document.info.id], 2)
+            excerpt_lines = choose([item for item in candidates if item[0].document_id == document.info.id], inline_sources, 2)
             detail = "\n".join(excerpt_lines) or "No matching excerpt was available in the selected scope."
             sections.append(f"#### {markdown_literal(document.info.name)}\n\n{detail}")
         body = "\n\n".join(sections)
     else:
-        conclusions = [item for item in candidates if CONCLUSION.search(item[1])]
-        concepts = [item for item in candidates if item not in conclusions and CONCEPT.search(item[0].excerpt)]
-        priority = [item for item in candidates if item not in conclusions and item not in concepts]
-        overview = choose(priority or concepts or conclusions, 1)
-        main = choose(conclusions, 2)
-        definitions = choose(concepts, 2)
-        topics = choose(priority or candidates, 3)
-        sections = [
-            ("Document overview", overview),
-            ("Important topics", topics or ["No additional representative passages were identified."]),
-            ("Key concepts", definitions or ["No explicit definitions were identified in these excerpts."]),
-            ("Main conclusions", main or ["No conclusion section was identified in the selected text."]),
-        ]
-        body = "\n\n".join(f"### {title}\n\n" + "\n".join(lines) for title, lines in sections if lines)
+        body = summary_outline(candidates, inline_sources)
     unique = {(item.document_id, item.page, " ".join(item.excerpt.split())): item
               for item in [*inline_sources, *citations]} if inline_sources else {}
     elapsed = round((perf_counter() - started) * 1000, 2)
