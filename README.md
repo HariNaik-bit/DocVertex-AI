@@ -22,6 +22,15 @@ Search by meaning, select an excerpt, then use **Matched pages** to move between
 
 These screenshots show the local DocVertex AI rebrand. The workspace views use a synthetic account, sample PDFs and simulated service responses.
 
+
+## Phase 7 workspace
+
+| Saved chat with citations | Mobile PDF reader |
+| --- | --- |
+| ![DocVertex AI Phase 7 chat, search and evidence](docs/screenshots/docvertex-ai-phase7-workspace.jpg) | <img src="docs/screenshots/docvertex-ai-phase7-mobile-evidence.jpg" width="240" alt="Reading page two of a synthetic PDF in the hosted mobile workspace"> |
+
+These screenshots were captured from the hosted release using a synthetic account and an OCR fixture.
+
 ## Features
 
 The **Privacy & usage** notice and workspace footer open the full policy. Registration, PDF upload and Gemini opt-in show their disclosures directly where consent is requested.
@@ -29,6 +38,7 @@ The **Privacy & usage** notice and workspace footer open the full policy. Regist
 - Invitation-only registration, rotating sessions, and account-scoped documents and conversations.
 - Multiple private PDF uploads with duplicate detection, text extraction and English OCR for scanned pages.
 - Semantic search with page citations and an interactive PDF reader. Switch between retrieved pages and the full document, zoom, or expand the reader. The viewer highlights excerpts when reliable text coordinates are available.
+- Create, rename, pin, archive, restore and delete chats. The workspace pages history and searches both titles and messages with owner-scoped PostgreSQL indexes.
 - Optional streamed Gemini answers with citations, conversation history and Markdown, PDF and plain-text exports. Eligibility, consent, outbound screening and the shared quota determine whether Gemini can run. Private search remains available as a fallback.
 
 ## Architecture
@@ -38,34 +48,58 @@ flowchart LR
     Browser["React / Vite browser workspace"] --> API["FastAPI on Vercel Python Functions"]
     Browser -->|"Scoped signed PDF upload"| Storage["Private Supabase Storage"]
     API -->|"Verify, read and render PDFs"| Storage
-    API -->|"Accounts, sessions, vectors and quotas"| DB["Neon PostgreSQL"]
+    API -->|"Accounts, sessions, vectors, chat search and quotas"| DB["Neon PostgreSQL"]
     API --> Retrieval["PyMuPDF and Tesseract OCR / ONNX MiniLM / native FAISS"]
     API -->|"Consent, screening and quota required"| Gemini["Gemini API"]
 ```
 
 The browser and API share one HTTPS origin. PDFs are stored separately from account and conversation data. PostgreSQL holds the vectors used to rebuild FAISS after a cold start. The hosted application uses Vercel Hobby, Neon Free, Supabase Free and the Gemini API Free tier.
 
-## Setup and verification
+## Local installation
 
-1. Install Python 3.12, Node.js 22 and npm. Use a disposable PostgreSQL 18 database for integration tests. Never use live credentials in the test environment.
-2. From the repository root, run `python -m pip install -r requirements.txt pytest==9.2.0`. For native OCR and semantic retrieval, follow the public asset download step in the [Linux workflow](.github/workflows/final-release.yml). It calls `scripts/prepare_function_assets.py` to validate the pinned MiniLM graph, tokenizer and English OCR data.
-3. Run `npm --prefix frontend ci`, `npm --prefix frontend test` and `npm --prefix frontend run build`. For the hosted build, set `VITE_DIRECT_SUPABASE_UPLOADS=1` before running the build. See [Vercel configuration](vercel.json) for the exact build command.
-4. For the disposable backend integration test, set `ASKMYDOCS_TEST_DATABASE_URL` to the disposable database and `ASKMYDOCS_DISPOSABLE_TEST=1`. Run the backend command from the [Linux workflow](.github/workflows/final-release.yml). It uses synthetic PDFs and isolates the Storage and Gemini provider calls.
-5. For a separate hosted instance, use the [Vercel FastAPI entry point](api/index.py), the [deployment configuration](vercel.json), and fresh credentials stored in the target environment. Use a private bucket, a scoped PostgreSQL role with strict TLS and a disposable schema for rehearsals. Apply Alembic only to your own database after reviewing the migration history. Keep credentials, invite tokens and PDFs out of Git.
+Use Python 3.12, Node.js 22, PowerShell 7 and your own PostgreSQL 18 development database. Use a separate, disposable database for integration tests. The [CI workflow](.github/workflows/final-release.yml) lists the pinned public MiniLM and Tesseract asset downloads and their checksum-validation command.
 
-[Release CI](https://github.com/HariNaik-bit/DocVertex-AI/actions/runs/50666319578) passed 214 Linux backend tests, 31 frontend tests and the production build. The native integration suite used disposable PostgreSQL and verified OCR, embeddings, FAISS and vector recovery.
+```powershell
+py -3.12 -m venv .venv
+$py = (Resolve-Path .\.venv\Scripts\python.exe).Path
+& $py -m pip install -r requirements.txt pytest==9.2.0
+npm --prefix frontend ci
 
-## Release verification
+$assets = Join-Path $env:TEMP 'docvertex-runtime-assets'
+$onnx = Join-Path $assets 'windows-onnx-preflight'
+$ocr = Join-Path $assets 'tessdata'
+New-Item -ItemType Directory -Force $onnx,$ocr | Out-Null
+$env:EMBEDDING_REVISION = '1110a243fdf4706b3f48f1d95db1a4f5529b4d41'
+$model = "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/$env:EMBEDDING_REVISION"
+Invoke-WebRequest "$model/onnx/model.onnx" -OutFile (Join-Path $onnx 'model.onnx')
+Invoke-WebRequest "$model/tokenizer.json" -OutFile (Join-Path $onnx 'tokenizer.json')
+Invoke-WebRequest 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/eng.traineddata' -OutFile (Join-Path $ocr 'eng.traineddata')
+& $py scripts/prepare_function_assets.py $assets
+$env:APP_ENV = 'development'
+$env:DATABASE_URL = Read-Host 'Development PostgreSQL URL' -MaskInput
+$env:OCR_TESSDATA_PATH = (Resolve-Path runtime_assets).Path
+Set-Location backend
+& $py -m alembic upgrade head
+& $py -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
 
-The [live DocVertex AI demo](https://docvertex-ai.vercel.app) serves the approved [domain release](https://github.com/HariNaik-bit/DocVertex-AI/commit/1fb71cd1b490aea44b711a0e3b7719b02f0f394f). The [legacy URL](https://askmydocs-production.vercel.app) also serves it directly. Existing users can sign in on the new domain with the same account. Their browser session stays scoped to the domain on which they signed in. [Domain migration and rollback](docs/identity-migration.md). The live synthetic smoke covered invitations, session refresh, user isolation, private PDF storage, OCR, semantic search, page citations, PDF reading, conversation history, and all three export formats. One consented Gemini request streamed the expected fact and citation. The 18 live public-screen browser checks covered desktop, tablet and mobile in both themes.
+In a second terminal at the repository root, run `npm --prefix frontend run dev` and open [the local workspace](http://localhost:5173). The default API proxy points to port 8000. Use `DOCVERTEX_API_ORIGIN` if you change that port. For independent hosting details, use the [Vercel entry point](api/index.py) and [deployment configuration](vercel.json). Keep credentials, tokens and PDFs outside Git.
 
-The Production deployment is built from a checksum-verified bundle that includes the pinned MiniLM and OCR assets. Git updates to main leave that deployment in place. [Release and rollback record](docs/docvertex-release.md)
+## Verification and release
+
+[Production](https://docvertex-ai.vercel.app) and the [legacy hostname](https://askmydocs-production.vercel.app) serve Phase 7 commit [`afa20fb`](https://github.com/HariNaik-bit/DocVertex-AI/commit/afa20fbe5667f350645476b8d2a7a387a93fceae) at deployment `dpl_FP8ARzd3FbCkCPpef8rEEDX9rCuK`. The database is at revision `0008`. [Final Linux CI](https://github.com/HariNaik-bit/DocVertex-AI/actions/runs/50982689678) passed for this exact commit. Local verification passed 237 backend tests, 36 frontend tests and 24 browser checks. Live verification passed 59 protected Preview checks and 63 production checks, including native OCR, semantic search, saved chat history and citations.
+
+For verification on your own disposable database, set `DOCVERTEX_TEST_DATABASE_URL` and `DOCVERTEX_DISPOSABLE_TEST=1`, then run `python -m pytest tests --ignore=tests/production` followed by `python -m pytest tests/production` from `backend`. Use the pinned runtime assets from CI. Run `npm --prefix frontend test` and `npm --prefix frontend run build` from the root.
+
+On a **local synthetic** dataset of 2,000 conversations, paginated recent history returned 20 rows in 39.82 ms median. The unpaginated response took 83.65 ms and returned 1,000 rows. See the [release report](docs/phase-7-release.md) for hosted measurements, billing evidence and rollback.
 
 ## Known limitations
 
 - The demo is for nonsensitive documents you have permission to use. If you opt in to Gemini, relevant screened excerpts and questions may be sent to Google under its [Gemini API terms](https://ai.google.dev/gemini-api/terms). Screening is heuristic, and answers and citations should be checked against the source.
 - English OCR quality depends on scan quality. Highlighting depends on reliable text coordinates. Cold starts and OCR can add latency.
-- Upload, storage and application quotas bound free-tier use. Gemini is capped at two calls per minute and ten per day across environments. When Gemini is unavailable, use cited private search.
+- Upload, storage and application quotas bound free-tier use. Production Gemini is capped at two calls per minute and ten per day. Protected Preview has its own isolated quota ledger. When Gemini is unavailable, use cited private search.
 
 
-Historical phase notes and design documents are retained in the repository. Use this README and the Vercel configuration for the current release.
+Phase 7 is the final project scope. Phases 8â€“14 were canceled.
+
+[Resume description](docs/resume-project.md) · [Interview explanation](docs/interview-preparation.md)

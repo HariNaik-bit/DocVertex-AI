@@ -1,5 +1,12 @@
 # DocVertex AI progress
 
+## Final production release
+
+- Published Phase 7 from `afa20fb` at [docvertex-ai.vercel.app](https://docvertex-ai.vercel.app) on `dpl_FP8ARzd3FbCkCPpef8rEEDX9rCuK`. Both production hostnames remain active. PostgreSQL is at `0008`. The shared quota ledger remains at `0006`.
+- Exact final Linux CI passed. Verified 59 protected Preview checks and 63 production checks, including synthetic OCR, citation navigation and account isolation. All 15 public table counts and integrity digests matched across migration.
+- Archived the release and recovery evidence in the [final report](docs/phase-7-release.md). Phase 7 is the final scope. Phases 8â€“14 are canceled.
+
+
 ## Production domain cutover
 
 - Published the approved schema-`0007` release `1fb71cd` at [docvertex-ai.vercel.app](https://docvertex-ai.vercel.app). Both the new primary and [legacy alias](https://askmydocs-production.vercel.app) serve deployment `dpl_9xYfMmHnzR6THXD9u3QhbsgUWaBt` directly. Existing browser sessions remain scoped to the hostname.

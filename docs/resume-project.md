@@ -1,9 +1,7 @@
-# AskMyDocs
+# DocVertex AI resume description
 
-AskMyDocs is a private PDF question-answering workspace that combines retrieval with Gemini and links claims back to their source pages.
+Built and deployed DocVertex AI, an invitation-only document intelligence workspace that answers questions with page-level citations. Implemented English OCR for scanned PDFs, MiniLM and FAISS semantic retrieval, private PDF storage, and searchable, paginated PostgreSQL chat history. Deployed on a cloud free tier with a verified backup and staged rollback.
 
-- Built a FastAPI and React document workspace for PDFs, OCR, cross-document comparison, conversation history and evidence-linked answers.
-- Implemented MiniLM and FAISS hybrid retrieval with per-user document isolation. Measured 100% Recall@5 on a 20-question synthetic holdout.
-- Evaluated 20 fresh synthetic questions with 90% strict fact matching, 100% citation correctness and 91.3% citation completeness. The measured mean was 2.60 seconds.
+**Stack** React, Vite, Tailwind CSS, FastAPI, PostgreSQL, Supabase Storage, PyMuPDF, Tesseract, ONNX Runtime, MiniLM, FAISS and Gemini.
 
-**Stack** React, Vite, Tailwind, FastAPI, PostgreSQL, Gemini, Sentence Transformers, FAISS, PyMuPDF, Tesseract and Docker configuration. Repository and live demo links are pending verified publication.
+[Live demo](https://docvertex-ai.vercel.app) Â· [GitHub](https://github.com/HariNaik-bit/DocVertex-AI) Â· [Release verification](phase-7-release.md)

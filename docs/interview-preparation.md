@@ -1,11 +1,14 @@
 # Placement interview guide
 
+**Short explanation.** A signed upload puts the PDF in private storage. FastAPI extracts text with PyMuPDF or Tesseract, embeds the passages with MiniLM and searches the current user's documents with FAISS. The workspace keeps answers tied to source pages. Private search works without Gemini, and consent and quotas govern generated answers. PostgreSQL keeps chat history and vectors durable across serverless cold starts.
+
+
 | Question | Short answer |
 | --- | --- |
-| What problem does AskMyDocs solve? | Users can search multiple PDFs and check generated answers on the original cited pages. |
+| What problem does DocVertex AI solve? | Users can search multiple PDFs and check generated answers on the original cited pages. |
 | What is RAG and why use it? | Retrieve evidence before generating the answer. Gemini receives relevant passages from the selected private documents, which lets it answer document-specific questions and cite their sources. |
 | What are embeddings and why MiniLM? | Embeddings are numerical representations of text. MiniLM is compact enough to run on a CPU. |
-| Why FAISS? | FAISS compares the query vector to chunk vectors quickly. AskMyDocs stores per-document indexes on a private volume and can rebuild them from stored vectors. |
+| Why FAISS? | FAISS compares the query vector to chunk vectors quickly. DocVertex AI rebuilds per-document indexes from vectors stored in PostgreSQL. |
 | What is hybrid retrieval? | It combines semantic similarity, lexical scores and exact identifiers so codes and paraphrased questions both work. |
 | What is chunking? | Break a page into meaningful pieces while preserving its number. Table rows and list items retain useful structure. |
 | How are tables extracted? | PyMuPDF locates tables, then the backend stores headers and row values together. |
