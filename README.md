@@ -72,7 +72,7 @@ In a second terminal at the repository root, run `npm --prefix frontend run dev`
 
 ## Verification and release
 
-[Production](https://docvertex-ai.vercel.app) and the [legacy hostname](https://askmydocs-production.vercel.app) serve the monochrome workspace release [4ddf875](https://github.com/HariNaik-bit/DocVertex-AI/commit/4ddf875424f558c48bc19bcc305ee8b91dd1e4a1) at deployment `dpl_J15tH28GVSzmTVTpQekfM22vALKA`. The database remains on `0008`. [Exact Linux CI](https://github.com/HariNaik-bit/DocVertex-AI/actions/runs/51061296075) passed. The [release report](docs/monochrome-release.md) records the browser, hosted, bundle and rollback results.
+[Production](https://docvertex-ai.vercel.app) and the [legacy hostname](https://askmydocs-production.vercel.app) serve summary release `c47c6da` at deployment `dpl_J4dkZaienLLL7dFWquc7gYP7GGmt`. The database remains on `0008`. [Exact Linux CI](https://github.com/HariNaik-bit/DocVertex-AI/actions/runs/51134337944) passed. [PDF summary release notes](docs/pdf-summary-release.md) document retrieval, privacy and verification.
 
 For verification on your own disposable database, set `DOCVERTEX_TEST_DATABASE_URL` and `DOCVERTEX_DISPOSABLE_TEST=1`, then run `python -m pytest tests --ignore=tests/production` followed by `python -m pytest tests/production` from `backend`. Use the pinned runtime assets from CI. Run `npm --prefix frontend test` and `npm --prefix frontend run build` from the root.
 

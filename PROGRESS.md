@@ -1,5 +1,13 @@
 # DocVertex AI progress
 
+## PDF summaries and answer quality
+
+- Deployed `c47c6da` at `dpl_J4dkZaienLLL7dFWquc7gYP7GGmt` on both production hostnames.
+- Fixed the discretionary-hyphen screening false positive and added extractive summaries, scoped comparisons, inline page navigation and expandable evidence.
+- Verified exact Linux CI, 39 frontend tests, 64 protected Preview checks and 65 production checks. Reused schema `0008` and retained `dpl_J15tH28GVSzmTVTpQekfM22vALKA` for rollback.
+- Published [PDF summary release notes](docs/pdf-summary-release.md) with measurements and limitations.
+
+
 ## Monochrome workspace and private retrieval release
 
 - Released `4ddf875` at deployment `dpl_J15tH28GVSzmTVTpQekfM22vALKA`. Both production hostnames passed health, readiness and signed-out protection checks. Database revision remains `0008`.
