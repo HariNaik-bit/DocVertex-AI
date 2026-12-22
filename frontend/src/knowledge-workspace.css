@@ -38,7 +38,7 @@
   --side: #111318;
   --reader-stage: #101216;
 }
-[data-chat-workspace] .main-content { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+[data-chat-workspace] :is(.main-content, .workspace-frame) { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 [data-chat-workspace] .site-header .topbar-inner { min-height: 54px; }
 [data-chat-workspace] .release-footer { padding-block: 3px; }
 

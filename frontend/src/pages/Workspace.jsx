@@ -496,7 +496,7 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
   }
 
   return (
-    <div className={persistent ? undefined : 'app'} data-theme={persistent ? undefined : theme}>
+    <div className={persistent ? 'workspace-frame' : 'app'} data-theme={persistent ? undefined : theme}>
       {!persistent && <header className="topbar">
         <div className="topbar-inner">
           <div className="brand"><span className="brand-mark"><BrandMark /></span> {PRODUCT_NAME}</div>
