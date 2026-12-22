@@ -1,4 +1,4 @@
-import { ArrowLeft, ChartNoAxesCombined, ChevronDown, Files, LayoutDashboard, LogOut, Settings2, ShieldCheck } from 'lucide-react'
+import { Archive, ArrowLeft, ChartNoAxesCombined, ChevronDown, Files, LayoutDashboard, LogOut, Settings2, ShieldCheck } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { PRODUCT_NAME, TAGLINE } from './brand'
 import { BrandMark } from './components/DocumentArt'
@@ -38,7 +38,7 @@ function useTheme() {
   useEffect(() => { localStorage.setItem(themeKey, preference) }, [preference])
   useEffect(() => {
     document.documentElement.dataset.colorScheme = theme
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#19191b' : '#faf9f7')
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#191919' : '#fafafa')
   }, [theme])
   return { theme, preference, setPreference }
 }
@@ -141,13 +141,17 @@ export default function App() {
   }
 
   const themeSelect = <ThemeSelect value={preference} change={setPreference} />
-  const accountMenu = closeDrawer => user && <details ref={profileRef} className="profile-menu">
+  const accountMenu = (closeDrawer, openArchive) => user && <details ref={profileRef} className="profile-menu">
     <summary title="Account menu">
       <span className="profile-avatar" aria-hidden="true">{user.full_name.split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase()}</span>
       <span className="profile-name">{user.full_name}</span><ChevronDown size={14} aria-hidden="true" />
     </summary>
     <div className="panel profile-options">
       <p className="muted">{user.email}</p>
+      <nav aria-label="Account shortcuts">
+        <Link to="/documents" navigate={navigate} aria-current={route === '/documents' ? 'page' : undefined}><Files size={16} /> Documents</Link>
+        <button type="button" onClick={openArchive}><Archive size={16} /> Archived conversations</button>
+      </nav>
       <Link to="/settings" navigate={navigate}><Settings2 size={16} /> Settings</Link>
       <Link to="/dashboard" navigate={navigate}><LayoutDashboard size={16} /> Dashboard</Link>
       <Link to="/evaluation" navigate={navigate}><ChartNoAxesCombined size={16} /> Evaluation</Link>
@@ -181,7 +185,6 @@ export default function App() {
       <Workspace key={user.id} persistent view={view} path={path} navigate={navigate} routeName={routes[route]}
         navigation={{
           brand: <Brand navigate={navigate} user={user} />,
-          links: <Link to="/documents" navigate={navigate} aria-current={route === '/documents' ? 'page' : undefined}><Files size={17} /> Documents</Link>,
           account: accountMenu,
         }}>{secondary}</Workspace>
     </Suspense></ConsentBoundary>

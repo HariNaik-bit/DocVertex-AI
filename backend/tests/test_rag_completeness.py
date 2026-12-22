@@ -156,3 +156,26 @@ def test_multicolumn_technical_notes_overview_and_follow_up():
     assert spy.payload["response_mode"] == "summary"
     rag.answer_for_documents(AskRequest(question="And what does it say?", previous_questions=["Observatory configuration?"]), [document])
     assert spy.payload["response_mode"] == "follow_up"
+
+
+@pytest.mark.parametrize("environment", ["vercel_production", "vercel_preview"])
+def test_hosted_private_catalogs_and_follow_ups_keep_evidence(environment):
+    encoder = ToyEncoder()
+    pdf = indexed(project_pdf(), encoder)
+    config = Settings(_env_file=None).model_copy(update={environment: True})
+    rag = RagEngine(config, NeverGenerate(), encoder)
+
+    result = rag.answer_for_documents(AskRequest(question="List all 17 projects."), [pdf])
+    assert result.model_calls == 0
+    assert result.answer.splitlines() == [f"- **P{i}** — {name}" for i, name in enumerate(PROJECTS, 1)]
+    assert [citation.page for citation in result.citations] == [1] * 4 + [2] * 13
+
+    result = rag.answer_for_documents(AskRequest(
+        question="And what method does it use?", previous_questions=["Explain project P4."],
+    ), [pdf])
+    assert result.model_calls == 0
+    assert result.citations[0].document_id == pdf.info.id and result.citations[0].page == 1
+    assert "FAISS, FastAPI and Python" in result.citations[0].excerpt
+
+    result = rag.answer_for_documents(AskRequest(question="What is project P18?"), [pdf])
+    assert result.model_calls == 0 and not result.citations and INSUFFICIENT in result.answer

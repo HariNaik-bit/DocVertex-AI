@@ -33,20 +33,21 @@ class RagEngine:
     def answer_for_documents(self, request: AskRequest, documents, *, progress=None, cancelled=None) -> Answer:
         start = perf_counter()
         tool = select_tool(request)
+        requires_consent = self.settings.hosted or "gemini_consent" in request.model_fields_set
         routing_ms = round((perf_counter() - start) * 1000, 3)
         if progress:
             progress(f"Selected tool: {tool}")
         if not self._slots.acquire(blocking=False):
             raise IndexUnavailable("The AI workspace is busy. Try again shortly.")
         try:
-            if self.settings.vercel_production and not request.gemini_consent and tool not in {"questions", "keywords"}:
+            if requires_consent and not request.gemini_consent and tool not in {"questions", "keywords"}:
                 result = self._private_search(request, documents, "Gemini is off for this request.")
             else:
                 try:
                     result = (self._answer_search(request, documents, progress=progress, cancelled=cancelled)
                               if tool == "search" else action_plan(self, request, documents, tool, progress, cancelled))
                 except ProviderUnavailable as error:
-                    if not self.settings.vercel_production:
+                    if not requires_consent:
                         raise
                     if isinstance(error, GeminiContentBlocked):
                         reason = "Gemini was skipped because the request may contain restricted information or could not be screened."
@@ -63,12 +64,18 @@ class RagEngine:
 
     def _private_search(self, request, documents, reason):
         start = perf_counter()
-        hits = self.search(request.question, documents)
+        found = retrieve(self.settings, self._embed, request.question, request.previous_questions, documents)
+        hits = found.hits
+        retrieval_ms = round((perf_counter() - start) * 1000, 2)
+        if found.catalog:
+            return self._catalog_answer(request, found, retrieval_ms)
         citations = [Citation(document_id=doc.id, document_name=doc.name, page=chunk.page, excerpt=chunk.text)
                      for doc, chunk in hits]
         message = "Open the cited passages below for relevant search results." if citations else INSUFFICIENT
+        if len({source.document_id for source in citations}) > 1:
+            message += " Each passage is labeled with its source so you can check differing details."
         return Answer(answer=f"{reason} {message}", citations=citations, tool="search",
-                      retrieval_ms=round((perf_counter() - start) * 1000, 2), generation_ms=0,
+                      retrieval_ms=retrieval_ms, generation_ms=0,
                       support="supported" if citations else "insufficient", retrieved_chunks=len(hits))
 
     def _answer_search(self, request: AskRequest, documents, *, progress=None, cancelled=None) -> Answer:
@@ -81,32 +88,7 @@ class RagEngine:
                           support="insufficient")
 
         if found.catalog:
-            items = []
-            citations = []
-            seen = set()
-            topics = topic_words(request.question)
-            for document, chunk in hits:
-                _, cells = table_cells(chunk)
-                if len(cells) >= 2:
-                    code, name = catalog_table_item(topics, cells)
-                    row = chunk.text.split("Table columns: ", 1)[-1].split("\n", 1)[-1]
-                else:
-                    row = chunk.text.splitlines()[-1]
-                    item = NUMBERED_LINE.fullmatch(row)
-                    code, name = item.groups()
-                key = (document.id, code.casefold(), name.casefold())
-                if key in seen:
-                    continue
-                seen.add(key)
-                items.append(f"- **{code}** — {name}" if name else f"- **{code}**")
-                citations.append(Citation(document_id=document.id, document_name=document.name,
-                                          page=chunk.page, excerpt=" ".join(row.split())))
-            expected = re.search(r"\ball\s+(\d+)\b", request.question, re.I)
-            partial = found.truncated or bool(expected and int(expected[1]) != len(items))
-            lead = "Partial list from the available evidence.\n\n" if partial else ""
-            return Answer(answer=lead + "\n".join(items), citations=citations,
-                          retrieval_ms=retrieval_ms, generation_ms=0, retrieved_chunks=len(hits),
-                          tool="catalog", support="partial" if partial else "supported")
+            return self._catalog_answer(request, found, retrieval_ms)
 
         if progress:
             progress("Generating and verifying answer")
@@ -124,16 +106,46 @@ class RagEngine:
         result.retrieval_ms = retrieval_ms
         return result
 
+    def _catalog_answer(self, request, found, retrieval_ms):
+        hits = found.hits
+        items = []
+        citations = []
+        seen = set()
+        topics = topic_words(request.question)
+        for document, chunk in hits:
+            _, cells = table_cells(chunk)
+            if len(cells) >= 2:
+                code, name = catalog_table_item(topics, cells)
+                row = chunk.text.split("Table columns: ", 1)[-1].split("\n", 1)[-1]
+            else:
+                row = chunk.text.splitlines()[-1]
+                item = NUMBERED_LINE.fullmatch(row)
+                code, name = item.groups()
+            key = (document.id, code.casefold(), name.casefold())
+            if key in seen:
+                continue
+            seen.add(key)
+            items.append(f"- **{code}** — {name}" if name else f"- **{code}**")
+            citations.append(Citation(document_id=document.id, document_name=document.name,
+                                      page=chunk.page, excerpt=" ".join(row.split())))
+        expected = re.search(r"\ball\s+(\d+)\b", request.question, re.I)
+        partial = found.truncated or bool(expected and int(expected[1]) != len(items))
+        lead = "Partial list from the available evidence.\n\n" if partial else ""
+        return Answer(answer=lead + "\n".join(items), citations=citations,
+                      retrieval_ms=retrieval_ms, generation_ms=0, retrieved_chunks=len(hits),
+                      tool="catalog", support="partial" if partial else "supported")
+
     def generate_verified(self, payload, hits, *, allow_retry=True, deadline, cancelled=None):
         generation = verification = 0.0
         calls = 0
         answer, citations, support = INSUFFICIENT, [], "insufficient"
         labels = {}
+        multiple_documents = len({doc.id for doc, _ in hits}) > 1
         excerpts = []
         for i, (doc, chunk) in enumerate(hits, 1):
             labels.setdefault(doc.id, chr(65 + len(labels)))
             excerpt = {"source_id": i, "text": chunk.text}
-            if payload.get("response_mode") == "comparison":
+            if multiple_documents or payload.get('response_mode') == 'comparison':
                 excerpt["document"] = labels[doc.id]
             excerpts.append(excerpt)
         context = {**payload, "excerpts": excerpts}
@@ -142,7 +154,7 @@ class RagEngine:
             if remaining <= 0 or (cancelled and cancelled()):
                 break
             start = perf_counter()
-            if self.settings.vercel_production:
+            if self.settings.hosted:
                 screen_gemini_context(context)
             if isinstance(self.generator, GeminiGenerator):
                 generated = self.generator.generate(context, timeout_ms=max(1, int(remaining * 1000)))
@@ -151,7 +163,7 @@ class RagEngine:
             calls += 1
             generation += (perf_counter() - start) * 1000
             if generated is None:
-                if self.settings.vercel_production:
+                if self.settings.hosted:
                     raise ProviderUnavailable("Gemini did not return a usable response.")
                 support = "unavailable"
                 break

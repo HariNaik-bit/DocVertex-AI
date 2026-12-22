@@ -71,7 +71,7 @@ def test_private_fallback_keeps_citations_without_provider_or_quota(monkeypatch,
     source = document("observatory", excerpt)
     reserve, sdk = Mock(), Mock()
     monkeypatch.setattr("app.rag.gemini.genai.Client", sdk)
-    settings = SimpleNamespace(vercel_production=True, agent_timeout_seconds=10, agent_max_calls=2)
+    settings = SimpleNamespace(hosted=True, agent_timeout_seconds=10, agent_max_calls=2)
     engine = RagEngine(settings, GeminiGenerator("synthetic", "synthetic", reserve=reserve), encoder=Mock())
     hits = [(source.info, source.index.chunks[0])]
     monkeypatch.setattr("app.services.workspace.retrieve", lambda *args, **kwargs:
@@ -89,7 +89,7 @@ def test_screened_request_can_generate_and_exhaustion_falls_back(monkeypatch):
     hits = [(source.info, source.index.chunks[0])]
     monkeypatch.setattr("app.services.workspace.retrieve", lambda *args, **kwargs:
                         SimpleNamespace(hits=hits, catalog=False, mode="direct", truncated=False))
-    settings = SimpleNamespace(vercel_production=True, agent_timeout_seconds=10, agent_max_calls=2)
+    settings = SimpleNamespace(hosted=True, agent_timeout_seconds=10, agent_max_calls=2)
     reserve = Mock()
     sdk = Mock()
     sdk.return_value.__enter__ = Mock()

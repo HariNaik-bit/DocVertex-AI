@@ -3,6 +3,7 @@
 .authenticated-bar nav a, .profile-menu summary { padding: 7px 10px; border-radius: 8px; font-size: .9rem; }
 .authenticated-bar nav a[aria-current], .authenticated-bar nav a:hover { color: var(--accent); background: var(--accent-bg); }
 .profile-menu { position: relative; }
+.profile-menu:not([open]) > .profile-options { display: none; }
 .profile-menu summary { display: flex; align-items: center; gap: 7px; max-width: 180px; cursor: pointer; }
 .profile-menu summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-options { z-index: 5; position: absolute; right: 0; top: 100%; padding: 12px; display: grid; gap: 8px; width: max-content; }

@@ -19,7 +19,7 @@ function indexUrl(view, query, cursor) {
   return '/api/conversations/index?' + params
 }
 
-export default function ConversationList({ selected, disabled, open, create, change, remove, revision, searchRef }) {
+export default function ConversationList({ selected, disabled, open, create, change, remove, revision, searchRef, archiveOnly = false, showNavigation = true }) {
   const [query, setQuery] = useState('')
   const [archive, setArchive] = useState(false)
   const [pages, setPages] = useState({})
@@ -31,7 +31,8 @@ export default function ConversationList({ selected, disabled, open, create, cha
   const [title, setTitle] = useState('')
   const scope = useRef(null)
   const keyword = query.trim()
-  const view = archive ? 'archived' : keyword ? 'active' : 'recent'
+  const showingArchive = archiveOnly || archive
+  const view = showingArchive ? 'archived' : keyword ? 'active' : 'recent'
 
   useEffect(() => {
     const controller = new AbortController()
@@ -127,8 +128,9 @@ export default function ConversationList({ selected, disabled, open, create, cha
     disabled={Boolean(more)} onClick={() => loadMore(filter)}>{more === filter ? 'Loading…' : filter === 'pinned' ? 'More pinned chats' : 'Load more chats'}</button>
 
   return <section className="panel conversation-list phase7-history" aria-label="Conversation history">
-    <div className="panel-title"><MessageSquare size={17} aria-hidden="true" /><h2>{archive ? 'Archived chats' : 'Your chats'}</h2></div>
-    <button type="button" className="button primary new-chat" disabled={disabled} onClick={create}><Plus size={18} /> New chat</button>
+    <div className="panel-title"><MessageSquare size={17} aria-hidden="true" /><h2>{showingArchive ? 'Archived chats' : 'Your chats'}</h2></div>
+    {!archiveOnly && <button type="button" className="button primary new-chat" disabled={disabled} onClick={create}><Plus size={18} /> New chat</button>}
+    {showNavigation && <>
     <label className="history-search"><Search size={16} aria-hidden="true" />
       <input ref={searchRef} type="search" aria-label={archive ? 'Search archived chats' : 'Search chats'}
         placeholder={archive ? 'Search the archive…' : 'Search chats…'} maxLength={120} value={query} onChange={event => setQuery(event.target.value)} />
@@ -136,12 +138,12 @@ export default function ConversationList({ selected, disabled, open, create, cha
     </label>
     <button type="button" className="button text-button archive-link" onClick={() => { setQuery(''); setArchive(!archive) }}>
       {archive ? <ChevronLeft size={16} /> : <Archive size={16} />}{archive ? 'Back to chats' : 'Archived chats'}
-    </button>
+    </button></>}
     {loading && <p className="history-state muted" role="status">Loading chats…</p>}
     {error && <div className="history-state"><p className="inline-error" role="alert">{error}</p>
       <button type="button" className="button secondary" onClick={() => setRetry(value => value + 1)}>Retry chats</button></div>}
     {!loading && !error && !items.length && !pages.pinned?.items.length && <p className="history-state muted">
-      {keyword ? 'No chats match your search.' : archive ? 'Your archive is empty.' : 'Your saved chats will appear here.'}
+      {keyword ? 'No chats match your search.' : showingArchive ? 'Your archive is empty.' : 'Your saved chats will appear here.'}
     </p>}
     {!!pages.pinned?.items.length && <><h3><Pin size={13} /> Pinned</h3>
       <ul>{pages.pinned.items.map(renderChat)}</ul>{pageButton('pinned')}</>}

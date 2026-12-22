@@ -32,13 +32,13 @@ const examples = [
 
 function Landscape({ scan }) {
   return <svg className="landscape" viewBox="0 0 360 142" aria-hidden="true">
-    <rect width="360" height="142" fill={scan ? '#d6e0dc' : '#cdf0e7'} />
-    <circle cx="273" cy="39" r="21" fill={scan ? '#aebcb7' : '#83dac9'} />
-    <path d="M0 103 66 60l31 18 36-33 49 43 45-17 55 24 78-34v81H0z" fill={scan ? '#80958d' : '#54a99e'} />
-    <path d="m0 115 58-17 49 11 48-19 72 23 47-14 86 12v31H0z" fill={scan ? '#526d66' : '#216e6d'} />
-    <path d="M202 90c-40 21 29 15 12 29-7 5-33 10-46 23h93c-18-9-9-17 0-24 16-14-57-10-43-28" fill="#adf4da" />
-    <path d="M14 12v17m0-17h17m315 0h-17m17 0v17M14 130v-17m0 17h17m315 0v-17m0 17h-17" fill="none" stroke="#f0fff8" strokeWidth="2" />
-    {scan && <path d="M12 64H348" stroke="#e3fff0" strokeWidth="3" strokeDasharray="7 4" />}
+    <rect width="360" height="142" fill={scan ? '#dedede' : '#e8e8e8'} />
+    <circle cx="273" cy="39" r="21" fill={scan ? '#b9b9b9' : '#c6c6c6'} />
+    <path d="M0 103 66 60l31 18 36-33 49 43 45-17 55 24 78-34v81H0z" fill={scan ? '#909090' : '#969696'} />
+    <path d="m0 115 58-17 49 11 48-19 72 23 47-14 86 12v31H0z" fill={scan ? '#676767' : '#5e5e5e'} />
+    <path d="M202 90c-40 21 29 15 12 29-7 5-33 10-46 23h93c-18-9-9-17 0-24 16-14-57-10-43-28" fill="#e3e3e3" />
+    <path d="M14 12v17m0-17h17m315 0h-17m17 0v17M14 130v-17m0 17h17m315 0v-17m0 17h-17" fill="none" stroke="#fbfbfb" strokeWidth="2" />
+    {scan && <path d="M12 64H348" stroke="#f8f8f8" strokeWidth="3" strokeDasharray="7 4" />}
   </svg>
 }
 

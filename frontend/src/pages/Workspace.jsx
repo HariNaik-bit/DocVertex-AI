@@ -19,7 +19,6 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
   const [selected, setSelected] = useState([])
   const [uploadState, setUploadState] = useState(null)
   const [turns, setTurns] = useState([])
-  const [toolOptions, setToolOptions] = useState({})
   const [progress, setProgress] = useState('')
   const [pendingAnswer, setPendingAnswer] = useState('')
   const generation = useRef(null)
@@ -38,8 +37,6 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
   const [conversationRevision, setConversationRevision] = useState(0)
   const [savingChat, setSavingChat] = useState(false)
   const [offline, setOffline] = useState(() => navigator.onLine === false)
-  const chatSearch = useRef(null)
-  const focusChatSearch = useRef(false)
   const drawer = useRef(null)
   const drawerTrigger = useRef(null)
   const chatView = view === 'chat'
@@ -48,6 +45,7 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
   const [tablet, setTablet] = useState(() => window.matchMedia?.('(max-width: 960px)').matches ?? false)
   const [evidenceWidth, setEvidenceWidth] = useState(40)
   const grid = useRef(null)
+  const readerTrigger = useRef(null)
   const drag = useRef(null)
   const showEvidence = documentRoute && (evidenceOpen ?? !persistent)
   const drawerOpen = Boolean(drawerMode)
@@ -62,28 +60,6 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
       window.removeEventListener('offline', syncNetwork)
     }
   }, [])
-
-  useEffect(() => {
-    if (!persistent) return
-    function shortcut(event) {
-      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k') return
-      if (document.querySelector('dialog[open]') && drawerMode !== 'chats') return
-      event.preventDefault()
-      focusChatSearch.current = true
-      if (tablet) {
-        if (!drawer.current?.open) drawerTrigger.current = document.activeElement
-        setDrawerMode('chats')
-      } else {
-        setNavigationOpen(true)
-        if (chatSearch.current && navigationOpen) {
-          chatSearch.current.focus()
-          focusChatSearch.current = false
-        }
-      }
-    }
-    window.addEventListener('keydown', shortcut)
-    return () => window.removeEventListener('keydown', shortcut)
-  }, [persistent, tablet, navigationOpen, drawerMode])
 
   useEffect(() => {
     if (!drawerOpen || !drawer.current) return
@@ -101,12 +77,8 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
   }, [drawerOpen])
 
   useEffect(() => {
-    const canFocus = tablet ? drawerOpen && drawerMode === 'chats' : navigationOpen
-    if (canFocus && focusChatSearch.current && chatSearch.current) {
-      chatSearch.current.focus()
-      focusChatSearch.current = false
-    }
-  }, [drawerOpen, drawerMode, navigationOpen, tablet])
+    drawer.current?.querySelector('.drawer-heading button')?.focus()
+  }, [drawerMode])
 
   useEffect(() => {
     const tabletQuery = window.matchMedia?.('(max-width: 960px)')
@@ -133,7 +105,10 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
   const [loadingHistory, setLoadingHistory] = useState(false)
   const conversationId = persistent && view === 'chat' ? path.split('/')[2] : null
   const documentId = persistent && view === 'documents' ? path.split('/')[2] : null
-  const availableSelection = selected.filter(id => documents.some(doc => doc.id === id))
+  const attached = documents.filter(doc => selected.includes(doc.id))
+  const availableSelection = attached.map(doc => doc.id)
+  const readerDocuments = attached.some(doc => doc.id === preview?.document_id) || !preview
+    ? attached : [...attached, ...documents.filter(doc => doc.id === preview.document_id)]
 
   useEffect(() => {
     if (!documentRoute) return
@@ -165,7 +140,6 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
     setTurns([])
     setQuestion('')
     setGeminiConsent(false)
-    setToolOptions({})
     setCitations([])
     setPreview(null)
     if (!conversationId) { setLoadingHistory(false); return }
@@ -279,15 +253,25 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
     if (persistent && tablet) setExpanded(true)
   }
 
-  function toggleEvidence() {
-    if (showEvidence) {
-      setExpanded(false)
-      setEvidenceOpen(false)
-      return
+  function closeEvidence() {
+    setExpanded(false)
+    setEvidenceOpen(false)
+    requestAnimationFrame(() => readerTrigger.current?.focus())
+  }
+
+  function selectReaderDocument(id) {
+    const doc = readerDocuments.find(item => item.id === id)
+    if (doc) setPreview({ document_id: doc.id, document_name: doc.name, page: 1, navigation: 'all' })
+  }
+
+  function viewPdf() {
+    if (!preview) {
+      const source = citations.find(item => documents.some(doc => doc.id === item.document_id))
+      if (source) setPreview({ ...source, navigation: 'matches' })
+      else if (attached.length) selectReaderDocument(attached[0].id)
+      else return
     }
-    const source = citations.find(item => documents.some(doc => doc.id === item.document_id))
-    if (!preview && source) setPreview({ ...source, navigation: 'matches' })
-    if (persistent && tablet && (preview || source)) setExpanded(true)
+    if (tablet) setExpanded(true)
     setEvidenceOpen(true)
   }
 
@@ -336,8 +320,8 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
     try {
       const body = {
         question: userQuestion, document_ids: documentIds,
-        ...(restricted ? { gemini_consent: geminiConsent } : {}),
-        ...(persistent ? { ...(regenerate ? (turns.at(-1)?.options || {}) : toolOptions),
+        ...(persistent || restricted ? { gemini_consent: geminiConsent } : {}),
+        ...(persistent ? { ...(regenerate ? (turns.at(-1)?.options || {}) : {}),
           conversation_id: conversationId || null, regenerate } :
           { previous_questions: prior.slice(-3).map(turn => turn.question) }),
       }
@@ -354,7 +338,7 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
       if (controller.signal.aborted || generation.current !== controller) return
       retry.current = null
       setGeminiConsent(false)
-      setTurns([...prior, { ...result, question: userQuestion, documentIds, options: regenerate ? turns.at(-1)?.options : toolOptions }])
+      setTurns([...prior, { ...result, question: userQuestion, documentIds, options: regenerate ? turns.at(-1)?.options : undefined }])
       if (!regenerate) setQuestion(current => current.trim() === userQuestion ? '' : current)
       showSources(result.citations)
       if (persistent) {
@@ -446,16 +430,24 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
   }
 
   function newChat() {
-    if (path === '/chat') {
-      setQuestion('')
-      setToolOptions({})
-      setGeminiConsent(false)
-      setEvidenceOpen(false)
-    }
+    setQuestion('')
+    setGeminiConsent(false)
+    setExpanded(false)
+    setEvidenceOpen(false)
+    setPreview(null)
+    setCitations([])
     openConversation()
   }
 
-  const chats = persistent && <ConversationList selected={conversationId} revision={conversationRevision} searchRef={chatSearch}
+  function openArchive(event) {
+    const account = event.currentTarget.closest('details')
+    if (!drawerOpen) drawerTrigger.current = account?.querySelector('summary')
+    if (account) account.open = false
+    setDrawerMode('archive')
+  }
+
+  const chats = archiveOnly => persistent && <ConversationList selected={conversationId} revision={conversationRevision}
+    archiveOnly={archiveOnly} showNavigation={false}
     disabled={busy || loadingHistory || savingChat || offline} open={openConversation}
     create={newChat}
     change={(id, changes) => conversationAction(() => request('/api/conversations/' + id, {
@@ -486,9 +478,8 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
         title={tablet ? 'Close sidebar' : 'Collapse sidebar'}
         onClick={tablet ? closeDrawer : () => setNavigationOpen(false)}><PanelLeft size={19} /></button>
     </div>
-    {navigation && <nav aria-label="Workspace navigation">{navigation.links}</nav>}
-    <div className="workspace-history">{chats}</div>
-    {navigation && <div className="workspace-account">{navigation.account(closeDrawer)}</div>}
+    <div className="workspace-history">{chats(false)}</div>
+    {navigation && <div className="workspace-account">{navigation.account(closeDrawer, openArchive)}</div>}
   </aside>
 
   function resizeHandle() {
@@ -504,12 +495,11 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
   }
 
   const renderChat = () => <ChatPanel turns={turns} question={question} setQuestion={setQuestion} busy={busy || loadingHistory}
-    selectedCount={availableSelection.length} selectedDocuments={documents.filter(doc => availableSelection.includes(doc.id))}
+    selectedCount={availableSelection.length} selectedDocuments={attached}
     attach={persistent ? event => openDrawer('documents', event) : undefined} unselect={id => setSelected(ids => ids.filter(item => item !== id))}
     uploadState={uploadState} offline={offline} loadingHistory={loadingHistory}
-    serviceStatus={persistent ? (offline ? 'Offline' : status) : undefined}
-    geminiConsent={restricted ? geminiConsent : undefined} setGeminiConsent={setGeminiConsent}
-    options={persistent ? toolOptions : undefined} setOptions={setToolOptions} progress={progress} pendingAnswer={pendingAnswer}
+    compact={persistent} geminiConsent={persistent || restricted ? geminiConsent : undefined} setGeminiConsent={setGeminiConsent}
+    progress={progress} pendingAnswer={pendingAnswer}
     cancel={persistent && busy ? () => {
       generation.current?.abort()
       setGeminiConsent(false)
@@ -539,16 +529,29 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
         data-navigation={persistent && !tablet && navigationOpen} data-evidence={readerInPanel}
         style={{ '--evidence-width': evidenceWidth + '%' }}>
         {persistent && !tablet && <div id="workspace-navigation" className="sidebar-slot" hidden={!navigationOpen}>{sidebar}</div>}
-        {persistent && (tablet || (drawerOpen && drawerMode === 'documents')) && <dialog ref={drawer} className="workspace-drawer"
-          data-drawer={drawerMode} aria-label={drawerMode === 'documents' ? 'Attach documents' : 'Workspace navigation'}
+        {persistent && (tablet || drawerOpen) && <dialog ref={drawer} className="workspace-drawer"
+          data-drawer={drawerMode} aria-label={drawerMode === 'documents' ? 'Attach documents' : drawerMode === 'archive' ? 'Archived conversations' : 'Workspace navigation'}
           onCancel={event => { event.preventDefault(); closeDrawer() }}
           onClick={event => { if (event.target === event.currentTarget) closeDrawer() }}>
           {drawerMode === 'documents' ? <div className="drawer-content" id="workspace-library">
             <header className="drawer-heading"><h2>Attach documents</h2><button type="button" className="icon-button"
               aria-label="Close documents" onClick={closeDrawer}><X size={19} /></button></header>
             {library}
-            <div className="drawer-actions"><button type="button" className="button primary" onClick={closeDrawer}>Done</button></div>
-          </div> : <div id="workspace-navigation">{sidebar}</div>}
+            <div className="drawer-actions">
+              <a href="/documents" className="button secondary" onClick={event => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                event.preventDefault()
+                closeDrawer()
+                navigate('/documents')
+              }}>Manage documents</a>
+              <button type="button" className="button primary" onClick={closeDrawer}>Done</button>
+            </div>
+          </div> : drawerMode === 'archive' ? <div className="drawer-content">
+            <header className="drawer-heading"><h2>Archived conversations</h2>
+              <button type="button" className="icon-button" aria-label="Close archive" onClick={closeDrawer}><X size={19} /></button>
+            </header>
+            <div className="archive-history">{chats(true)}</div>
+          </div> : tablet ? <div id="workspace-navigation">{sidebar}</div> : null}
         </dialog>}
         {!persistent && <div className="workspace-library" id="workspace-library">{library}</div>}
         <div className={persistent ? 'route-column' : 'workspace-center'}>
@@ -561,10 +564,9 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
                 disabled={busy || loadingHistory || offline} onClick={newChat}><Plus size={20} /></button>
             </>}
             {chatView ? <h1 className="route-brand">DocVertex Assistant</h1> : <span className="route-brand">{routeName || PRODUCT_NAME}</span>}
-            {persistent && documentRoute && (showEvidence || preview || citations.some(item => documents.some(doc => doc.id === item.document_id))) &&
-              <button className="icon-button evidence-toggle" type="button" aria-label={showEvidence ? 'Close evidence' : 'Open evidence'}
-                title={showEvidence ? 'Close evidence' : 'Open evidence'} aria-expanded={showEvidence}
-                aria-controls="workspace-evidence" onClick={toggleEvidence}><PanelRight size={19} /></button>}
+            {documentRoute && !showEvidence && (readerDocuments.length > 0 || citations.some(item => documents.some(doc => doc.id === item.document_id))) &&
+              <button ref={readerTrigger} className="button secondary evidence-toggle" type="button"
+                aria-controls="workspace-evidence" onClick={viewPdf}><PanelRight size={16} /> View PDF</button>}
           </header>}
           {documentRoute && status === 'API unavailable' && !offline && <div className="workspace-error">
             <p className="inline-error" role="alert">The workspace could not load your library.</p>
@@ -580,9 +582,11 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
           {persistent && readerInPanel && resizeHandle()}
           <EvidencePanel citations={citations} preview={preview} selectPreview={setPreview} documents={documents}
             protectedPreview={persistent} collapsed={!readerInPanel} expanded={expanded} setExpanded={value => {
-              setExpanded(value)
-              if (persistent && tablet && !value) setEvidenceOpen(false)
-            }} openPage={openPage} showPassage={chatView} />
+              if (persistent && tablet && !value) closeEvidence()
+              else setExpanded(value)
+            }} closeReader={persistent ? closeEvidence : undefined}
+            readerDocuments={readerDocuments} selectDocument={selectReaderDocument}
+            openPage={openPage} showPassage={chatView} />
         </div>}
       </main>
       {confirmation && <ConfirmDialog {...confirmation} cancel={() => setConfirmation(null)} confirm={() => {

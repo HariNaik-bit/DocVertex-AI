@@ -86,7 +86,8 @@ test('restores a saved conversation and searches document text by meaning', asyn
   })
   expect(await screen.findByText('The observatory opens at 9 a.m.', {}, { timeout: 4000 })).toBeTruthy()
   expect(await screen.findByRole('button', { name: 'Observatory hours', exact: true })).toBeTruthy()
-  fireEvent.click(within(screen.getByRole('navigation')).getByText('Documents'))
+  fireEvent.click(screen.getByText(user.full_name))
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Account shortcuts' })).getByRole('link', { name: 'Documents' }))
   expect(await screen.findByText(/ready/)).toBeTruthy()
   fireEvent.change(screen.getByLabelText('Search by meaning'), { target: { value: 'Opening hours' } })
   fireEvent.click(screen.getByRole('checkbox', { name: 'Search selected PDFs only' }))
@@ -156,8 +157,40 @@ test('standard sign-in opens New Chat without requesting an answer', async () =>
   fireEvent.change(screen.getByLabelText('Email address'), { target: { value: user.email } })
   fireEvent.change(screen.getByLabelText('Password', { exact: true }), { target: { value: 'Password12345' } })
   fireEvent.click(button)
-  expect(await screen.findByRole('heading', { name: 'What are you reading?' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'What can I help with?' })).toBeTruthy()
   expect(window.location.pathname).toBe('/chat')
   expect(localStorage.getItem('askmydocs-theme')).toBe('system')
   expect(fetcher.mock.calls.some(([url]) => url.startsWith('/api/chat/'))).toBe(false)
+})
+
+
+test('keeps history and the reader closed until the user opens their secondary controls', async () => {
+  open('/chat', url => {
+    if (url.endsWith('/refresh')) return reply(token)
+    if (url === '/health') return reply({ status: 'ok' })
+    if (url === '/api/documents') return reply([doc, { ...doc, id: 'd2', name: 'other.pdf' }])
+    if (url.startsWith('/api/conversations/index?')) return reply({
+      items: url.includes('view=archived') ? [{ id: 'archived', title: 'Earlier notes', updated_at: doc.uploaded_at }] : [],
+      next_cursor: null,
+    })
+    if (url.includes('/pages/')) return { ok: true, blob: async () => new Blob([]) }
+  })
+  const side = await screen.findByRole('complementary', { name: 'Chat sidebar' })
+  expect(within(side).queryByRole('searchbox')).toBeNull()
+  expect(side.querySelector('a[href="/documents"]')?.closest('.profile-menu')?.open).toBe(false)
+  expect(screen.queryByRole('complementary', { name: 'Sources and PDF preview' })).toBeNull()
+  const view = await screen.findByRole('button', { name: 'View PDF' })
+  fireEvent.click(view)
+  const picker = screen.getByRole('combobox', { name: 'PDF in reader' })
+  fireEvent.change(picker, { target: { value: 'd2' } })
+  expect(screen.getByRole('heading', { name: 'other.pdf' })).toBeTruthy()
+  fireEvent.click(within(side).getByRole('button', { name: 'New chat' }))
+  expect(screen.queryByRole('complementary', { name: 'Sources and PDF preview' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'View PDF' }))
+  expect(screen.getByRole('heading', { name: 'sample.pdf' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Close PDF viewer' }))
+  fireEvent.click(screen.getByText(user.full_name))
+  fireEvent.click(screen.getByRole('button', { name: 'Archived conversations' }))
+  expect(await within(screen.getByRole('dialog', { name: 'Archived conversations' }))
+    .findByRole('button', { name: 'Earlier notes' })).toBeTruthy()
 })

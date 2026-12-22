@@ -25,6 +25,8 @@ date, unit, or proper name is mentioned in a claim, include it in that claim's q
 When context_truncated is true, disclose limits for lists and overviews.
 For summaries, follow the requested format and cover all relevant supplied sections.
 For multi-section summaries, cite the key fact from each section included in the answer.
+If supplied sources disagree about the same fact, identify the differing claims by document label,
+quote evidence for each, and leave the disagreement unresolved.
 For comparison, report criteria, findings by document label, similarities, differences, conflicts
 and missing evidence where applicable. Do not merge values or rankings across sources.
 Quote the passage containing the actual values and identifiers in each comparison or factual claim.

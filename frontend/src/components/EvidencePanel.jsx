@@ -68,7 +68,8 @@ function Thumbnail({ page, documentId, excerpt, current, authenticated, cache, s
 }
 
 export default function EvidencePanel({ citations, preview, selectPreview, documents, protectedPreview = false,
-  collapsed = false, expanded = false, setExpanded, openPage, showPassage = true }) {
+  collapsed = false, expanded = false, setExpanded, openPage, showPassage = true,
+  readerDocuments = [], selectDocument, closeReader }) {
   const [mode, setMode] = useState('width')
   const [zoom, setZoom] = useState(100)
   const [thumbs, setThumbs] = useState(false)
@@ -208,12 +209,21 @@ export default function EvidencePanel({ citations, preview, selectPreview, docum
   const reader = active && <section className="pdf-reader" aria-label="PDF preview" onKeyDown={keydown}>
     <header className="pdf-heading">
       <div><span className="pdf-kicker">{expanded ? PRODUCT_NAME + " PDF preview" : "PDF preview"}</span><h2 title={document?.name ?? preview.document_name}>{document?.name ?? preview.document_name}</h2></div>
-      {expanded
-        ? <button className="icon-button" type="button" aria-label="Close expanded viewer" title="Close expanded viewer"
-            onClick={() => setExpanded(false)}><X size={20} /></button>
-        : <button ref={expandButton} className="icon-button" type="button" aria-label="Expand reader" title="Expand reader"
-            onClick={() => setExpanded(true)}><Maximize2 size={18} /></button>}
+      <div className="pdf-actions">
+        {!expanded && <button ref={expandButton} className="icon-button" type="button" aria-label="Expand reader"
+          title="Expand reader" onClick={() => setExpanded(true)}><Maximize2 size={18} /></button>}
+        {expanded ? <button className="icon-button" type="button" aria-label="Close expanded viewer" title="Close expanded viewer"
+          onClick={() => setExpanded(false)}><X size={20} /></button> : closeReader &&
+          <button className="icon-button" type="button" aria-label="Close PDF viewer" title="Close PDF viewer"
+            onClick={closeReader}><X size={20} /></button>}
+      </div>
     </header>
+    {readerDocuments.length > 1 && <label className="reader-document">
+      <span>PDF</span><select aria-label="PDF in reader" value={preview.document_id}
+        onChange={event => selectDocument(event.target.value)}>
+        {readerDocuments.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select>
+    </label>}
     <div className="pdf-toolbar" aria-label="PDF controls">
       <div className="pdf-controls">
         {expanded && <button className="icon-button" type="button" aria-label="Page thumbnails" aria-pressed={thumbs}
