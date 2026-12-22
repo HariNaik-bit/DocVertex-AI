@@ -26,4 +26,4 @@ For an application rollback at revision `0008`, promote the verified bridge `dpl
 
 The history comparison used 2,000 synthetic conversations and 6,000 messages. The authenticated account reported Vercel Hobby and Neon Free. No paid settings were activated. Gemini requires consent in Production and remains capped at two calls per minute and ten per day. Provider invoice totals and per-invocation memory telemetry were unavailable to the release verifier. [Vercel limits](https://vercel.com/docs/functions/limitations) Â· [Neon Free](https://neon.com/docs/introduction/plans)
 
-Phase 7 is the final scope. Phases 8â€“14 are canceled.
+Phase 7 is the final scope. Phases 8 through 14 are canceled.

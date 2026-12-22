@@ -100,6 +100,6 @@ On a **local synthetic** dataset of 2,000 conversations, paginated recent histor
 - Upload, storage and application quotas bound free-tier use. Production Gemini is capped at two calls per minute and ten per day. Protected Preview has its own isolated quota ledger. When Gemini is unavailable, use cited private search.
 
 
-Phase 7 is the final project scope. Phases 8â€“14 were canceled.
+Phase 7 is the final project scope. Phases 8 through 14 were canceled.
 
 [Resume description](docs/resume-project.md) · [Interview explanation](docs/interview-preparation.md)

@@ -4,7 +4,7 @@
 
 - Published Phase 7 from `afa20fb` at [docvertex-ai.vercel.app](https://docvertex-ai.vercel.app) on `dpl_FP8ARzd3FbCkCPpef8rEEDX9rCuK`. Both production hostnames remain active. PostgreSQL is at `0008`. The shared quota ledger remains at `0006`.
 - Exact final Linux CI passed. Verified 59 protected Preview checks and 63 production checks, including synthetic OCR, citation navigation and account isolation. All 15 public table counts and integrity digests matched across migration.
-- Archived the release and recovery evidence in the [final report](docs/phase-7-release.md). Phase 7 is the final scope. Phases 8â€“14 are canceled.
+- Archived the release and recovery evidence in the [final report](docs/phase-7-release.md). Phase 7 is the final scope. Phases 8 through 14 are canceled.
 
 
 ## Production domain cutover
