@@ -5,12 +5,18 @@ import re
 import pymupdf
 
 from app.core.branding import EXPORT_BASENAME, PRODUCT_NAME
+from app.rag.summary_sources import describe_sources
 from app.services.pdf import PDF_LOCK
 
 
 def export_filename(title, extension):
     slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", title).strip("-_")[:75]
     return f"{EXPORT_BASENAME}-{slug or 'export'}.{extension}"
+
+
+def message_content(message):
+    assessment = getattr(message, "assessment", {})
+    return describe_sources(message.content, assessment.get("inline_sources") or [])
 
 
 def export_text(title, date, messages, markdown=False):
@@ -21,7 +27,7 @@ def export_text(title, date, messages, markdown=False):
     sub = "## " if markdown else ""
     lines = [start + safe(f"{PRODUCT_NAME} — {title}"), f"Exported {date}", ""]
     for message in messages:
-        lines.extend([sub + ("Question" if message.role == "user" else "Answer"), "", safe(message.content), ""])
+        lines.extend([sub + ("Question" if message.role == "user" else "Answer"), "", safe(message_content(message)), ""])
         for item in message.citations:
             lines.append(f"- {safe(item.document_name)}, page {item.page}: {safe(item.excerpt)}")
         lines.append("")
@@ -33,7 +39,7 @@ def export_pdf(title, date, messages):
     for message in messages:
         label = "Question" if message.role == "user" else "Answer"
         pieces.append(f"<h2>{label}</h2>")
-        pieces.extend(f"<p>{escape(part)}</p>" for part in message.content.splitlines() if part.strip())
+        pieces.extend(f"<p>{escape(part)}</p>" for part in message_content(message).splitlines() if part.strip())
         pieces.extend(f"<p><b>{escape(item.document_name)}, page {item.page}</b><br>{escape(item.excerpt)}</p>"
                       for item in message.citations)
     with PDF_LOCK:

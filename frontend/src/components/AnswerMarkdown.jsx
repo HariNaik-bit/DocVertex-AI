@@ -1,4 +1,4 @@
-import { Children, isValidElement } from 'react'
+import { Children, cloneElement, isValidElement } from 'react'
 import { Copy } from 'lucide-react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -16,9 +16,27 @@ function highlight(source) {
   })
 }
 
-export default function AnswerMarkdown({ answer, copy }) {
+export default function AnswerMarkdown({ answer, copy, citationButton }) {
+  function cite(children) {
+    if (!citationButton) return children
+    return Children.map(children, child => {
+      if (typeof child === 'string') {
+        return child.split(/(\[source:\d+\])/).map((part, index) => {
+          const match = /^\[source:(\d+)\]$/.exec(part)
+          return match ? citationButton(Number(match[1]) - 1, index) : part
+        })
+      }
+      if (isValidElement(child) && typeof child.type === 'string' && ['em', 'strong', 'del'].includes(child.type)) {
+        return cloneElement(child, {}, cite(child.props.children))
+      }
+      return child
+    })
+  }
+
   return <Markdown remarkPlugins={loadingPlugins} skipHtml disallowedElements={['img', 'a']} unwrapDisallowed
     components={{
+      p({ children }) { return <p>{cite(children)}</p> },
+      li({ children }) { return <li>{cite(children)}</li> },
       pre({ children }) {
         const [code] = Children.toArray(children)
         const language = isValidElement(code) ? code.props.className?.match(/^language-([\w+-]+)$/)?.[1] : undefined

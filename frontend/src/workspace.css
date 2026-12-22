@@ -391,3 +391,17 @@ body:has(.pdf-dialog[open]) { overflow: hidden; }
 }
 
 .chat-pending p { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.summary-source {
+  display: inline;
+  margin-inline: .18rem;
+  font-size: .8em;
+  line-height: 1.5;
+  border: 1px solid var(--border);
+  color: var(--accent);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+button.summary-source { cursor: pointer; }
+.summary-evidence-page { margin-inline-start: .8rem; }
+.summary-evidence-page > summary { overflow-wrap: anywhere; }

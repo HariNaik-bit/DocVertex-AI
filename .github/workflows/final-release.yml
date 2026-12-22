@@ -8,6 +8,7 @@ on:
       - codex/docvertex-ai-premium-workspace
       - codex/docvertex-ai-conversation-workspace
       - codex/docvertex-ai-monochrome
+      - codex/docvertex-ai-summary-quality
 permissions:
   contents: read
 jobs:

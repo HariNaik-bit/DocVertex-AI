@@ -7,13 +7,26 @@ from app.rag.function_encoder import SentenceEncoder
 from app.rag.index import Chunk
 from app.rag.retrieval import IDENTIFIER, NUMBERED_LINE, catalog_table_item, retrieve, table_cells, topic_words
 from app.rag.tools import action_plan, select_tool
+from app.rag.extractive_summary import summarize_locally
+from app.rag.summary_sources import INLINE_SOURCE, source_marker
 from app.rag.verification import assess
 from app.rag.gemini import GeminiBudgetExceeded, GeminiGenerator, ProviderUnavailable
-from app.rag.outbound_screen import GeminiContentBlocked, screen_gemini_context
+from app.rag.outbound_screen import GeminiContentBlocked, clean_outbound_text, screen_gemini_context
 from app.services.workspace_errors import DocumentLimit, DuplicateDocument, IndexUnavailable
 from app.schemas.workspace import Answer, AskRequest, Citation, DocumentInfo
 
 INSUFFICIENT = "I couldn't find sufficient information in the uploaded documents to answer this question."
+
+
+PROVIDER_NOTICES = {
+    "off": "Gemini is off for this request.",
+    "restricted": "Gemini was skipped because the request may contain restricted information.",
+    "unreadable": "Gemini was skipped because some text could not be safely read.",
+    "screening_error": "Gemini was skipped because the safety check could not validate this request.",
+    "quota": "The shared Gemini allowance is temporarily exhausted.",
+    "unavailable": "Gemini is temporarily unavailable.",
+    "unverified": "Gemini did not provide enough verifiable evidence for this summary.",
+}
 
 
 class RagEngine:
@@ -41,28 +54,39 @@ class RagEngine:
             raise IndexUnavailable("The AI workspace is busy. Try again shortly.")
         try:
             if requires_consent and not request.gemini_consent and tool not in {"questions", "keywords"}:
-                result = self._private_search(request, documents, "Gemini is off for this request.")
+                result = self._private_answer(request, documents, tool, "off")
             else:
                 try:
                     result = (self._answer_search(request, documents, progress=progress, cancelled=cancelled)
                               if tool == "search" else action_plan(self, request, documents, tool, progress, cancelled))
+                    if (requires_consent and tool in {"summary", "comparison"} and not result.citations
+                            and result.model_calls and not (cancelled and cancelled())):
+                        fallback = self._private_answer(request, documents, tool, "unverified")
+                        fallback.model_calls = result.model_calls
+                        fallback.generation_ms = result.generation_ms
+                        fallback.verification_ms = result.verification_ms
+                        result = fallback
                 except ProviderUnavailable as error:
-                    if not requires_consent:
+                    if not requires_consent and tool == "search":
                         raise
                     if isinstance(error, GeminiContentBlocked):
-                        reason = "Gemini was skipped because the request may contain restricted information or could not be screened."
+                        status = error.reason
                     elif isinstance(error, GeminiBudgetExceeded):
-                        reason = "The shared Gemini allowance is temporarily exhausted."
+                        status = "quota"
                     else:
-                        reason = "Gemini is temporarily unavailable."
-                    result = self._private_search(request, documents, reason)
+                        status = "unavailable"
+                    result = self._private_answer(request, documents, tool, status)
+                    result.model_calls = getattr(error, "completed_model_calls", 0)
         finally:
             self._slots.release()
         result.total_ms = round((perf_counter() - start) * 1000, 2)
         result.routing_ms = routing_ms
         return result
 
-    def _private_search(self, request, documents, reason):
+    def _private_answer(self, request, documents, tool, provider_status):
+        if tool in {"summary", "comparison"}:
+            return summarize_locally(self, request, documents, tool, provider_status)
+        reason = PROVIDER_NOTICES[provider_status]
         start = perf_counter()
         found = retrieve(self.settings, self._embed, request.question, request.previous_questions, documents)
         hits = found.hits
@@ -75,7 +99,7 @@ class RagEngine:
         if len({source.document_id for source in citations}) > 1:
             message += " Each passage is labeled with its source so you can check differing details."
         return Answer(answer=f"{reason} {message}", citations=citations, tool="search",
-                      retrieval_ms=retrieval_ms, generation_ms=0,
+                      retrieval_ms=retrieval_ms, generation_ms=0, provider_status=provider_status,
                       support="supported" if citations else "insufficient", retrieved_chunks=len(hits))
 
     def _answer_search(self, request: AskRequest, documents, *, progress=None, cancelled=None) -> Answer:
@@ -135,17 +159,19 @@ class RagEngine:
                       retrieval_ms=retrieval_ms, generation_ms=0, retrieved_chunks=len(hits),
                       tool="catalog", support="partial" if partial else "supported")
 
-    def generate_verified(self, payload, hits, *, allow_retry=True, deadline, cancelled=None):
+    def generate_verified(self, payload, hits, *, allow_retry=True, deadline, cancelled=None, inline_citations=False):
         generation = verification = 0.0
         calls = 0
         answer, citations, support = INSUFFICIENT, [], "insufficient"
         labels = {}
+        inline_sources = []
         multiple_documents = len({doc.id for doc, _ in hits}) > 1
         comparison = payload.get("response_mode") == "comparison"
         excerpts = []
         for i, (doc, chunk) in enumerate(hits, 1):
             labels.setdefault(doc.id, chr(65 + len(labels)))
-            excerpt = {"source_id": i, "text": chunk.text}
+            text = clean_outbound_text(chunk.text) if self.settings.hosted else chunk.text
+            excerpt = {"source_id": i, "text": text}
             if multiple_documents or comparison:
                 excerpt["document"] = labels[doc.id]
             excerpts.append(excerpt)
@@ -165,16 +191,27 @@ class RagEngine:
             generation += (perf_counter() - start) * 1000
             if generated is None:
                 if self.settings.hosted:
-                    raise ProviderUnavailable("Gemini did not return a usable response.")
+                    error = ProviderUnavailable("Gemini did not return a usable response.")
+                    error.completed_model_calls = calls
+                    raise error
                 support = "unavailable"
                 break
             if generated.insufficient or not generated.answer.strip():
                 break
             start = perf_counter()
-            candidate = normalize_source_markers(generated.answer, {item.source_id for item in generated.evidence})
-            citations = verified_citations(generated.evidence, hits, answer=candidate) if candidate else []
-            support = assess(candidate, citations, payload["question"],
-                             labels if multiple_documents or comparison else None)
+            claimed_sources = {item.source_id for item in generated.evidence}
+            candidate = normalize_source_markers(generated.answer, claimed_sources)
+            source_map = {}
+            citations = verified_citations(generated.evidence, hits, answer=candidate,
+                                           source_map=source_map) if candidate else []
+            check_labels = labels if multiple_documents or comparison else None
+            support = assess(candidate, citations, payload["question"], check_labels)
+            if inline_citations and citations and support != "insufficient":
+                annotated = annotate_summary(generated.answer, source_map, check_labels)
+                if annotated is None:
+                    support = "insufficient"
+                else:
+                    candidate, inline_sources = annotated
             verification += (perf_counter() - start) * 1000
             if citations and support != "insufficient":
                 answer = candidate.strip()
@@ -195,23 +232,43 @@ class RagEngine:
         return Answer(
             answer=answer, citations=citations, retrieval_ms=0, generation_ms=round(generation, 2),
             verification_ms=round(verification, 2), support=support, model_calls=calls, retrieved_chunks=len(hits),
+            inline_sources=inline_sources,
         )
 
     def search(self, question, documents):
         return retrieve(self.settings, self._embed, question, [], documents, semantic_only=True).hits
 
 
+NUMBERED_SOURCE = re.compile(r"(?<!\[)\[(\d+)\](?![\[(])")
+
+
+def annotate_summary(answer, source_map, labels):
+    if INLINE_SOURCE.search(answer):
+        return None
+    ordered = []
+    for line in answer.splitlines():
+        refs = list(dict.fromkeys(int(match[1]) for match in NUMBERED_SOURCE.finditer(line)))
+        if refs and assess(normalize_source_markers(line, set(refs)), [source_map[i] for i in refs],
+                           labels=labels) == "insufficient":
+            return None
+        for ref in refs:
+            if ref not in ordered:
+                ordered.append(ref)
+    positions = {ref: index for index, ref in enumerate(ordered)}
+    return (NUMBERED_SOURCE.sub(lambda match: source_marker(positions[int(match[1])]), answer),
+            [source_map[ref] for ref in ordered])
+
+
 def normalize_source_markers(answer: str, sources: set[int]) -> str:
     # Only standalone model-emitted source markers, never markdown links or numbered lists.
-    marker = re.compile(r"(?<!\[)\[(\d+)\](?![\[(])")
-    matches = list(marker.finditer(answer))
+    matches = list(NUMBERED_SOURCE.finditer(answer))
     source_labels = {str(source) for source in sources}
     if any(match[1] not in source_labels for match in matches):
         return ""
-    return re.sub(r"[ \t]+([.,;:!?])", r"\1", marker.sub("", answer))
+    return re.sub(r"[ \t]+([.,;:!?])", r"\1", NUMBERED_SOURCE.sub("", answer))
 
 
-def verified_citations(evidence, hits: list[tuple[DocumentInfo, Chunk]], *, answer="") -> list[Citation]:
+def verified_citations(evidence, hits: list[tuple[DocumentInfo, Chunk]], *, answer="", source_map=None) -> list[Citation]:
     citations = []
     seen = set()
     for item in evidence:
@@ -220,8 +277,15 @@ def verified_citations(evidence, hits: list[tuple[DocumentInfo, Chunk]], *, answ
         document, chunk = hits[item.source_id - 1]
         quote = " ".join(item.quote.split())
         text = " ".join(chunk.text.split())
-        if len(quote) < 12 or quote not in text:
+        if len(quote) < 12:
             return []
+        if quote not in text:
+            stripped = clean_outbound_text(text)
+            start = stripped.find(quote)
+            if "\u00ad" not in text or start < 0:
+                return []
+            positions = [index for index, char in enumerate(text) if char != "\u00ad"]
+            quote = text[positions[start]:positions[start + len(quote) - 1] + 1]
         # A table chunk is one row. Retain its key when the provider quotes only a cell.
         # Prose can extend to an immediately following explicit identifier in the same chunk.
         missing_ids = {value.casefold() for value in IDENTIFIER.findall(answer)} - {
@@ -241,7 +305,10 @@ def verified_citations(evidence, hits: list[tuple[DocumentInfo, Chunk]], *, answ
                 if len(extended) <= 1800:
                     quote = extended
         key = (document.id, chunk.page, quote)
+        citation = Citation(document_id=document.id, document_name=document.name, page=chunk.page, excerpt=quote)
+        if source_map is not None:
+            source_map.setdefault(item.source_id, citation)
         if key not in seen:
             seen.add(key)
-            citations.append(Citation(document_id=document.id, document_name=document.name, page=chunk.page, excerpt=quote))
+            citations.append(citation)
     return citations

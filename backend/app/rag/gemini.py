@@ -23,15 +23,18 @@ For a focused question, omit details that are not needed to answer it. When a cl
 uses a table key and a value, quote consecutive text containing both. If an identifier,
 date, unit, or proper name is mentioned in a claim, include it in that claim's quote.
 When context_truncated is true, disclose limits for lists and overviews.
-For summaries, follow the requested format and cover all relevant supplied sections.
-For multi-section summaries, cite the key fact from each section included in the answer.
+For summaries, use Markdown headings Document overview, Important topics, Key concepts and
+Main conclusions. Keep each concise, respect the requested format, and cover the supplied sections.
+If conclusions are missing, say so rather than drawing new ones. For summaries and comparisons,
+end each factual bullet or paragraph with [n] using the supporting source_id in brackets.
+Use multiple [n] markers when citing multiple excerpts. Include an exact quote in evidence for every marker.
 If supplied sources disagree about the same fact, identify the differing claims by document label,
 quote evidence for each, and leave the disagreement unresolved.
 For comparison, report criteria, findings by document label, similarities, differences, conflicts
 and missing evidence where applicable. Do not merge values or rankings across sources.
 Quote the passage containing the actual values and identifiers in each comparison or factual claim.
 If evidence is insufficient, set insufficient to true, give an empty answer, and give no evidence.
-Otherwise write a concise Markdown answer without source numbers, filenames, page numbers,
+Otherwise write a concise Markdown answer without source numbers except the markers above, filenames, page numbers,
 images, or hyperlinks. For each material claim, include a supporting exact consecutive
 quote from an excerpt and its source_id. Each quote must contain at least 12 characters.
 """

@@ -6,7 +6,15 @@ from app.rag.gemini import ProviderUnavailable
 
 
 class GeminiContentBlocked(ProviderUnavailable):
-    pass
+    def __init__(self, reason):
+        self.reason = reason
+        super().__init__("Outbound document screening blocked the request.")
+
+
+def clean_outbound_text(text):
+    # PDF word wrapping may embed U+00AD within a word. Remove it from the
+    # exact text that will be screened and sent, including any obfuscated value.
+    return text.replace("\u00ad", "")
 
 
 SUSPECT = re.compile(
@@ -27,10 +35,12 @@ def screen_gemini_context(payload):
     def inspect(value):
         if isinstance(value, str):
             normalized = unicodedata.normalize("NFKC", value)
+            if SUSPECT.search(normalized):
+                raise GeminiContentBlocked("restricted")
             if (any(unicodedata.category(char) in {"Cf", "Cs", "Co", "Cn"} or
                     (unicodedata.category(char) == "Cc" and char not in "\n\r\t")
-                    for char in normalized) or "\ufffd" in normalized or SUSPECT.search(normalized)):
-                raise GeminiContentBlocked("Restricted or unreadable content.")
+                    for char in normalized) or "\ufffd" in normalized):
+                raise GeminiContentBlocked("unreadable")
         elif isinstance(value, (list, tuple)):
             for item in value:
                 inspect(item)
@@ -39,8 +49,8 @@ def screen_gemini_context(payload):
                 inspect(key)
                 inspect(item)
         elif value is not None and type(value) not in (int, bool, float):
-            raise GeminiContentBlocked("Unknown outbound content.")
+            raise GeminiContentBlocked("screening_error")
     try:
         inspect(payload)
     except (TypeError, ValueError, RecursionError) as error:
-        raise GeminiContentBlocked("Outbound screening failed.") from error
+        raise GeminiContentBlocked("screening_error") from error

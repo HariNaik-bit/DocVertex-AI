@@ -4,8 +4,20 @@ import re
 from collections import Counter
 from time import perf_counter
 
+from app.rag.gemini import ProviderUnavailable
 from app.rag.retrieval import IDENTIFIER, budgeted, intent, table_cells, words
+from app.rag.summary_sources import INLINE_SOURCE, offset_source
 from app.schemas.workspace import Answer, Citation
+
+
+SUMMARY_SCOPE = re.compile(
+    r"\b(?:chapter|section)\s+(\d+(?:\.\d+)*(?![\w]|\.\d)|[^\W\d_]+(?:[ -][\w]+)*?)(?=\s*(?:[?.!,:]|$|\bin detail\b)|\b(?<=\d))", re.I
+)
+SUMMARY_REQUEST = re.compile(
+    r"\b(?:key takeaways|important points|study notes|entire document|"
+    r"explain (?:this |the |these |my |selected )?(?:pdfs?|documents?|chapter\b|section\b))\b",
+    re.I,
+)
 
 
 def select_tool(request):
@@ -19,8 +31,15 @@ def select_tool(request):
         return "questions"
     if re.search(r"\b(extract|identify|give|list|what are)\b.*\b(keywords|key terms|technical terms)\b", question, re.I):
         return "keywords"
-    if (intent(question, request.previous_questions) == "overview"
-            or re.search(r"\b(entire document|key takeaways)\b", question, re.I)):
+    mode = intent(question, request.previous_questions)
+    if mode == "complete_list" and re.match(r"(?:please )?(?:list|enumerate)\s+(?:all\b|\d+)", question, re.I):
+        return "search"
+    if (mode == "overview"
+            or SUMMARY_REQUEST.search(question)
+            or (SUMMARY_SCOPE.search(question) and request.previous_questions
+                and re.match(r"^(?:and\b|what about\b)", question, re.I)
+                and (intent(request.previous_questions[-1], []) == "overview"
+                     or SUMMARY_REQUEST.search(request.previous_questions[-1])))):
         return "summary"
     return "search"
 
@@ -43,13 +62,12 @@ def action_plan(engine, request, documents, tool, progress=None, cancelled=None)
     else:
         records = summary_scope(request, records)
         batches, partial = summary_batches(engine.settings, records)
-    partial |= any(not item["status"].startswith("recognized") and item["status"] != "low_quality"
-                   for doc in documents for item in doc.info.ocr_pages)
+    partial |= has_missing_ocr(documents, request)
 
     retrieval_ms = (perf_counter() - started) * 1000
     generation_ms = verification_ms = 0.0
     calls = count = 0
-    sections, citations = [], []
+    sections, citations, inline_sources = [], [], []
     partial = bool(partial)
     for index, batch in enumerate(batches, 1):
         if (cancelled and cancelled()) or perf_counter() - started >= engine.settings.agent_timeout_seconds:
@@ -67,8 +85,13 @@ def action_plan(engine, request, documents, tool, progress=None, cancelled=None)
             "criteria": request.criteria,
             "context_truncated": partial,
         }
-        answer = engine.generate_verified(payload, batch, allow_retry=len(batches) == 1,
-                                          deadline=started + engine.settings.agent_timeout_seconds)
+        try:
+            answer = engine.generate_verified(payload, batch, allow_retry=len(batches) == 1,
+                                              deadline=started + engine.settings.agent_timeout_seconds,
+                                              cancelled=cancelled, inline_citations=True)
+        except ProviderUnavailable as error:
+            error.completed_model_calls = calls + getattr(error, "completed_model_calls", 0)
+            raise
         calls += answer.model_calls
         count += len(batch)
         generation_ms += answer.generation_ms
@@ -81,7 +104,9 @@ def action_plan(engine, request, documents, tool, progress=None, cancelled=None)
             covered = {(item.document_id, item.page) for item in answer.citations}
             partial |= any((document.id, chunk.page) not in covered for document, chunk in batch)
         label = f"### {batch[0][0].name}, page {batch[0][1].page}\n\n" if len(batches) > 1 else ""
-        sections.append(label + answer.answer)
+        sections.append(label + INLINE_SOURCE.sub(
+            lambda match: offset_source(match, len(inline_sources)), answer.answer))
+        inline_sources.extend(answer.inline_sources)
         citations.extend(answer.citations)
     unique = list({(item.document_id, item.page, item.excerpt): item for item in citations}.values())
     final = "\n\n".join(sections) if sections else INSUFFICIENT
@@ -92,23 +117,31 @@ def action_plan(engine, request, documents, tool, progress=None, cancelled=None)
         final = "Partial evidence or document coverage.\n\n" + final
     return Answer(answer=final, citations=unique, retrieval_ms=round(retrieval_ms, 2),
                   generation_ms=round(generation_ms, 2), verification_ms=round(verification_ms, 2),
-                  retrieved_chunks=count, model_calls=calls, tool=tool,
-                  support=("partial" if partial else "supported") if unique else "insufficient")
+                  retrieved_chunks=count, model_calls=calls, tool=tool, inline_sources=inline_sources,
+                  answer_origin="gemini" if unique else None, support=("partial" if partial else "supported") if unique else "insufficient")
+
+
+def page_scope(request):
+    if request.page_from or request.page_to:
+        return request.page_from or 1, request.page_to or 300
+    match = re.search(r"\bpages?\s+(\d+)(?:\s*(?:to|[-–])\s*(\d+))?", request.question, re.I)
+    return (int(match[1]), int(match[2] or match[1])) if match else (1, 300)
+
+
+def has_missing_ocr(documents, request):
+    start, end = page_scope(request)
+    return any(start <= item["page"] <= end
+               and (not item["status"].startswith("recognized") or item["status"] == "low_quality")
+               for doc in documents for item in doc.info.ocr_pages)
 
 
 def summary_scope(request, records):
-    start, end = request.page_from, request.page_to
-    if not start and not end:
-        match = re.search(r"\bpages?\s+(\d+)(?:\s*(?:to|[-–])\s*(\d+))?", request.question, re.I)
-        if match:
-            start, end = int(match[1]), int(match[2] or match[1])
-    if start or end:
-        return [(doc, chunk) for doc, chunk in records if (start or 1) <= chunk.page <= (end or doc.page_count)]
-
-    section = re.search(r"\b(?:chapter|section)\s+([\w .-]+)", request.question, re.I)
+    start, end = page_scope(request)
+    records = [(doc, chunk) for doc, chunk in records if start <= chunk.page <= end]
+    section = SUMMARY_SCOPE.search(request.question)
     if section:
         label = section[1].strip().lower()
-        pattern = re.compile(rf"(?i)^\s*(?:chapter |section )?{re.escape(label)}(?:\b|$)")
+        pattern = re.compile(rf"(?i)^\s*(?:chapter |section )?{re.escape(label)}(?![\w]|\.\d)")
         return [(doc, chunk) for doc, chunk in records
                 if chunk.text.startswith("Section: ") and pattern.match(chunk.text.splitlines()[0][9:])]
     return records
@@ -136,20 +169,28 @@ def summary_batches(settings, records):
     return [batches[i] for i in positions], True
 
 
-def comparison_context(engine, request, documents):
+def comparison_context(engine, request, documents, records=None):
     from app.rag.retrieval import retrieve
 
-    lanes = []
+    criteria = request.criteria.strip()
+    if not criteria:
+        match = re.search(r"\b(?:regarding|with respect to|on)\s+(.+)", request.question, re.I)
+        criteria = match[1].rstrip(" ?.").strip() if match else ""
+    lanes, partial = [], False
     for doc in documents:
-        records = [(doc.info, chunk) for chunk in doc.index.chunks]
-        if request.criteria:
-            records = retrieve(engine.settings, engine._embed, request.criteria, [], [doc]).hits
-        elif len(records) > 6:
-            records = [records[round(i * (len(records) - 1) / 5)] for i in range(6)]
-        lanes.append(records)
+        lane = [(doc.info, chunk) for chunk in doc.index.chunks] if records is None else [
+            (info, chunk) for info, chunk in records if info.id == doc.info.id]
+        if criteria:
+            allowed = set(lane_chunk for _, lane_chunk in lane)
+            lane = [item for item in retrieve(engine.settings, engine._embed, criteria, [], [doc]).hits
+                    if item[1] in allowed]
+        elif len(lane) > 6:
+            partial = True
+            lane = [lane[round(i * (len(lane) - 1) / 5)] for i in range(6)]
+        lanes.append(lane)
     balanced = [lane[i] for i in range(max(map(len, lanes), default=0)) for lane in lanes if i < len(lane)]
     selected, clipped = budgeted(engine.settings, balanced, range(len(balanced)))
-    return selected, clipped or any(not lane for lane in lanes) or len({doc.id for doc, _ in selected}) < len(documents)
+    return selected, partial or clipped or any(not lane for lane in lanes) or len({doc.id for doc, _ in selected}) < len(documents)
 
 
 def concepts(records, request, tool):

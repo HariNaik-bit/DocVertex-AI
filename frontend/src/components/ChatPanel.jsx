@@ -3,6 +3,30 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { PRODUCT_NAME } from '../brand'
 import AnswerMarkdown from './AnswerMarkdown'
 import CitationList from './CitationList'
+
+function groupCitations(citations) {
+  const pages = new Map()
+  for (const source of citations) {
+    const key = JSON.stringify([source.document_id, source.document_name, source.page])
+    if (!pages.has(key)) pages.set(key, new Map())
+    const normalized = source.excerpt.trim().replace(/\s+/g, ' ')
+    if (!pages.get(key).has(normalized)) pages.get(key).set(normalized, source)
+  }
+  return [...pages.values()].map(excerpts => [...excerpts.values()])
+}
+
+function SummaryEvidence({ pages, openPage, documents, preview }) {
+  return <details className="chat-citations">
+    <summary>Supporting evidence · {pages.length} {pages.length === 1 ? 'page' : 'pages'}</summary>
+    {pages.map(sources => {
+      const source = sources[0]
+      return <details className="summary-evidence-page" key={JSON.stringify([source.document_id, source.document_name, source.page])}>
+        <summary>{source.document_name} · Page {source.page}</summary>
+        <CitationList citations={sources} documents={documents} openPage={openPage} preview={preview} compact />
+      </details>
+    })}
+  </details>
+}
 import { stageLabels } from './DocumentSidebar'
 
 export default function ChatPanel({ turns, question, setQuestion, ask, regenerate, clear, busy, selectedCount, showSources, notify,
@@ -74,22 +98,46 @@ export default function ChatPanel({ turns, question, setQuestion, ask, regenerat
           <h2>What can I help with?</h2>
           <p>Upload a PDF or select a document from your library to start.</p>
         </div>}
-        {turns.map((turn, index) => (
-          <article className="turn" key={index}>
+        {turns.map((turn, index) => {
+          const summary = (turn.tool === 'summary' || turn.tool === 'comparison') && turn.answer_origin
+          const groups = summary ? groupCitations(turn.citations) : []
+          const openSource = openPage ? source => openPage(source, turn.citations) : undefined
+          const sources = turn.inline_sources || []
+          const oneDocument = new Set(groups.map(page => page[0].document_id)).size === 1
+          const plainAnswer = summary ? turn.answer.replace(/\[source:(\d+)\]/g, (_, number) => {
+            const source = sources[Number(number) - 1]
+            return source ? '(' + source.document_name + ', p. ' + source.page + ')' : ''
+          }) : turn.answer
+          function sourceButton(index, key) {
+            const source = sources[index]
+            if (!source) return null
+            const available = openSource && documents?.some(doc => doc.id === source.document_id)
+            const label = source.document_name + ', page ' + source.page
+            const caption = oneDocument
+              ? 'p. ' + source.page : source.document_name + ' · p. ' + source.page
+            return available ? <button key={key} type="button" className="summary-source page-chip"
+              title={label} aria-label={'Open ' + label} onClick={() => openSource(source)}>{caption}</button>
+              : <span key={key} className="summary-source page-chip" title={label}>{caption}</span>
+          }
+          return <article className="turn" key={index}>
             <div className="question-bubble">{turn.question}</div>
             <div className="answer">
-              <div className="answer-label"><Sparkles size={16} /> {turn.model_calls > 0 ? 'Gemini answer' :
+              <div className="answer-label"><Sparkles size={16} /> {turn.answer_origin === 'extractive' ? 'Extractive summary · Private' :
+                turn.answer_origin === 'gemini' ? (turn.tool === 'comparison' ? 'Gemini comparison' : 'Gemini summary') :
+                turn.model_calls > 0 ? 'Gemini answer' :
                 turn.tool === 'catalog' ? 'Extracted from your PDFs' :
                 turn.model_calls === 0 && turn.tool === 'search' ? 'Private document retrieval' : PRODUCT_NAME}</div>
               {turn.support && <p className="answer-support" data-support={turn.support}>Evidence: {({ supported: turn.model_calls === 0 && turn.tool === 'search' ? 'Relevant passages' : 'Supported by source checks', partial: 'Partial support', insufficient: 'Insufficient evidence', unavailable: 'Verification unavailable' })[turn.support]}</p>}
-              <div className="markdown"><AnswerMarkdown answer={turn.answer} copy={copyAnswer} /></div>
+              <div className="markdown"><AnswerMarkdown answer={turn.answer} copy={copyAnswer}
+                citationButton={summary ? sourceButton : undefined} /></div>
               <div className="answer-actions">
                 {!!turn.citations.length && !openPage && <button type="button" className="button text-button"
                   onClick={() => showSources(turn.citations)}><FileSearch size={15} /> {turn.citations.length} {turn.citations.length === 1 ? 'source' : 'sources'}</button>}
-                <button type="button" className="icon-button" aria-label="Copy answer" title="Copy answer" onClick={() => copyAnswer(turn.answer)}><Copy size={16} /></button>
+                <button type="button" className="icon-button" aria-label="Copy answer" title="Copy answer" onClick={() => copyAnswer(plainAnswer)}><Copy size={16} /></button>
                 {index === turns.length - 1 && <button type="button" className="icon-button" aria-label="Regenerate answer" title="Regenerate answer" disabled={busy} onClick={regenerate}><RotateCw size={16} /></button>}
               </div>
-              {!!turn.citations.length && openPage && <details className="chat-citations">
+              {!!groups.length && openSource && <SummaryEvidence pages={groups} openPage={openSource} documents={documents} preview={preview} />}
+              {!summary && !!turn.citations.length && openPage && <details className="chat-citations">
                 <summary>{turn.citations.length} {turn.citations.length === 1 ? 'source' : 'sources'}</summary>
                 <CitationList citations={turn.citations} documents={documents} openPage={source => openPage(source, turn.citations)} preview={preview} compact />
               </details>}
@@ -99,7 +147,7 @@ export default function ChatPanel({ turns, question, setQuestion, ask, regenerat
                 <button key={item} type="button" className="button secondary" onClick={() => searchKeyword?.(item)}>{item}</button>)}</div>}
             </div>
           </article>
-        ))}
+        })}
         {pendingAnswer && <div className="answer chat-pending"><div className="answer-label"><Sparkles size={16} /> {PRODUCT_NAME}</div>
           <p>{pendingAnswer}</p></div>}
         {busy && <div className="loading" role="status"><span>{loadingHistory ? 'Loading conversation…' : progress || 'Searching documents and drafting an answer…'}</span>

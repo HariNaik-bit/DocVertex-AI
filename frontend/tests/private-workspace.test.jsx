@@ -32,3 +32,28 @@ test('chat can submit with Gemini off and exposes a distinct opt-in', () => {
   fireEvent.click(consent)
   expect(setGeminiConsent).toHaveBeenCalledExactlyOnceWith(true)
 })
+test('extractive summary opens exact inline citations and groups all excerpts by page', () => {
+  const openPage = vi.fn()
+  const second = { document_id: 'field', document_name: 'Field.pdf', page: 2, excerpt: 'The sensor monitors drift.' }
+  const samePage = { ...second, excerpt: 'A second distinct supporting excerpt.' }
+  const first = { ...second, page: 1, excerpt: 'The observatory operates a telescope.' }
+  const turn = {
+    question: 'Summarize PDF',
+    answer_origin: 'extractive',
+    tool: 'summary',
+    support: 'supported',
+    answer: '### Key concepts\n\n- The sensor monitors drift. [source:1]\n\nThe observatory operates a telescope. [source:2]',
+    inline_sources: [second, first],
+    citations: [first, second, { ...second, excerpt: 'The sensor monitors  drift.' }, samePage],
+  }
+  render(<ChatPanel turns={[turn]} documents={[{ id: 'field' }]} selectedCount={1}
+    question="" openPage={openPage} />)
+  expect(screen.getByText('Extractive summary · Private')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Key concepts' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Open Field.pdf, page 2' }))
+  expect(openPage).toHaveBeenCalledExactlyOnceWith(second, turn.citations)
+  const evidence = screen.getByText('Supporting evidence · 2 pages').parentElement
+  expect(evidence.querySelectorAll('.summary-evidence-page')).toHaveLength(2)
+  const pageTwo = screen.getByText('Field.pdf · Page 2').parentElement
+  expect(pageTwo.querySelectorAll('blockquote')).toHaveLength(2)
+})

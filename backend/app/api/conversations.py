@@ -260,6 +260,7 @@ def answer_question(body, request, owner, db, *, progress=None, cancelled=None):
                                  .order_by(Document.id).with_for_update()))
         if current != cited_ids:
             result.answer, result.citations = INSUFFICIENT, []
+            result.inline_sources = []
             result.support = "insufficient"
     if replace_id:
         answer = db.get(Message, replace_id)
