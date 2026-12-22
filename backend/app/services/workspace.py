@@ -9,7 +9,7 @@ from app.rag.retrieval import IDENTIFIER, NUMBERED_LINE, catalog_table_item, ret
 from app.rag.tools import action_plan, select_tool
 from app.rag.extractive_summary import summarize_locally
 from app.rag.summary_sources import INLINE_SOURCE, source_marker
-from app.rag.verification import assess
+from app.rag.verification import assess, numeric_claims
 from app.rag.gemini import GeminiBudgetExceeded, GeminiGenerator, ProviderUnavailable
 from app.rag.outbound_screen import GeminiContentBlocked, clean_outbound_text, screen_gemini_context
 from app.services.workspace_errors import DocumentLimit, DuplicateDocument, IndexUnavailable
@@ -65,6 +65,7 @@ class RagEngine:
                         fallback.model_calls = result.model_calls
                         fallback.generation_ms = result.generation_ms
                         fallback.verification_ms = result.verification_ms
+                        fallback.verification_status = result.verification_status
                         result = fallback
                 except ProviderUnavailable as error:
                     if not requires_consent and tool == "search":
@@ -165,6 +166,7 @@ class RagEngine:
         answer, citations, support = INSUFFICIENT, [], "insufficient"
         labels = {}
         inline_sources = []
+        verification_status = None
         multiple_documents = len({doc.id for doc, _ in hits}) > 1
         comparison = payload.get("response_mode") == "comparison"
         excerpts = []
@@ -197,6 +199,7 @@ class RagEngine:
                 support = "unavailable"
                 break
             if generated.insufficient or not generated.answer.strip():
+                verification_status = "empty"
                 break
             start = perf_counter()
             claimed_sources = {item.source_id for item in generated.evidence}
@@ -206,10 +209,13 @@ class RagEngine:
                                            source_map=source_map) if candidate else []
             check_labels = labels if multiple_documents or comparison else None
             support = assess(candidate, citations, payload["question"], check_labels)
+            verification_status = ("unknown_source" if not candidate else "unmatched_excerpt" if not citations
+                                   else "unsupported_claim" if support == "insufficient" else None)
             if inline_citations and citations and support != "insufficient":
                 annotated = annotate_summary(generated.answer, source_map, check_labels)
                 if annotated is None:
                     support = "insufficient"
+                    verification_status = "misattributed_claim"
                 else:
                     candidate, inline_sources = annotated
             verification += (perf_counter() - start) * 1000
@@ -227,12 +233,15 @@ class RagEngine:
                     answer = "Some claims have limited supporting evidence.\n\n" + answer
                 break
             citations = []
-            context["correction"] = ("Copy exact supporting spans from the provided source IDs. "
-                                     "Include identifiers and values together or omit unsupported details.")
+            context["correction"] = (
+                "Use only known evidence markers, without numbering headings. Copy exact quotes from the stated "
+                "source. Every cited sentence must have a quote that includes its identifiers and values. "
+                "Omit any fact you cannot support exactly."
+            )
         return Answer(
             answer=answer, citations=citations, retrieval_ms=0, generation_ms=round(generation, 2),
             verification_ms=round(verification, 2), support=support, model_calls=calls, retrieved_chunks=len(hits),
-            inline_sources=inline_sources,
+            inline_sources=inline_sources, verification_status=verification_status,
         )
 
     def search(self, question, documents):
@@ -245,18 +254,28 @@ NUMBERED_SOURCE = re.compile(r"(?<!\[)\[(\d+)\](?![\[(])")
 def annotate_summary(answer, source_map, labels):
     if INLINE_SOURCE.search(answer):
         return None
-    ordered = []
+    annotated_lines, inline_sources = [], []
+    positions = {}
     for line in answer.splitlines():
         refs = list(dict.fromkeys(int(match[1]) for match in NUMBERED_SOURCE.finditer(line)))
-        if refs and assess(normalize_source_markers(line, set(refs)), [source_map[i] for i in refs],
-                           labels=labels) == "insufficient":
+        claim = normalize_source_markers(line, set(refs))
+        relevant = {ref: source_map[ref] for ref in refs}
+        evidence = [citation for candidates in relevant.values() for citation in candidates]
+        if evidence and assess(claim, evidence, labels=labels) == "insufficient":
             return None
-        for ref in refs:
-            if ref not in ordered:
-                ordered.append(ref)
-    positions = {ref: index for index, ref in enumerate(ordered)}
-    return (NUMBERED_SOURCE.sub(lambda match: source_marker(positions[int(match[1])]), answer),
-            [source_map[ref] for ref in ordered])
+        replacements = {}
+        for ref, candidates in relevant.items():
+            claim_words = set(topic_words(claim))
+            numbers = numeric_claims(claim)
+            citation = max(candidates, key=lambda item: (len(numbers & numeric_claims(item.excerpt)),
+                                                          len(claim_words & topic_words(item.excerpt))))
+            key = (citation.document_id, citation.page, citation.excerpt)
+            if key not in positions:
+                positions[key] = len(inline_sources)
+                inline_sources.append(citation)
+            replacements[ref] = source_marker(positions[key])
+        annotated_lines.append(NUMBERED_SOURCE.sub(lambda match: replacements[int(match[1])], line))
+    return "\n".join(annotated_lines), inline_sources
 
 
 def normalize_source_markers(answer: str, sources: set[int]) -> str:
@@ -307,7 +326,7 @@ def verified_citations(evidence, hits: list[tuple[DocumentInfo, Chunk]], *, answ
         key = (document.id, chunk.page, quote)
         citation = Citation(document_id=document.id, document_name=document.name, page=chunk.page, excerpt=quote)
         if source_map is not None:
-            source_map.setdefault(item.source_id, citation)
+            source_map.setdefault(item.source_id, []).append(citation)
         if key not in seen:
             seen.add(key)
             citations.append(citation)

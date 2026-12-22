@@ -24,7 +24,7 @@ uses a table key and a value, quote consecutive text containing both. If an iden
 date, unit, or proper name is mentioned in a claim, include it in that claim's quote.
 When context_truncated is true, disclose limits for lists and overviews.
 For summaries, use Markdown headings Document overview, Important topics, Key concepts and
-Main conclusions. Keep each concise, respect the requested format, and cover the supplied sections.
+Main conclusions. Do not number the headings. Keep each concise, respect the requested format, and cover the supplied sections.
 If conclusions are missing, say so rather than drawing new ones. For summaries and comparisons,
 end each factual bullet or paragraph with [n] using the supporting source_id in brackets.
 Use multiple [n] markers when citing multiple excerpts. Include an exact quote in evidence for every marker.

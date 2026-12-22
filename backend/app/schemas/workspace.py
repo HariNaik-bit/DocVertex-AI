@@ -66,6 +66,8 @@ class Answer(BaseModel):
     answer_origin: Literal["extractive", "gemini"] | None = None
     provider_status: Literal["off", "restricted", "unreadable", "screening_error", "quota", "unavailable", "unverified"] | None = None
     inline_sources: list[Citation] = Field(default_factory=list)
+    verification_status: Literal["empty", "unknown_source", "unmatched_excerpt", "unsupported_claim",
+                                 "misattributed_claim"] | None = None
     suggestions: list[str] = Field(default_factory=list)
     keywords: list[str] = Field(default_factory=list)
 

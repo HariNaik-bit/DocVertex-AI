@@ -7,7 +7,7 @@ NUMBER = re.compile(r"(?<!\w)[+-]?\d[\d,]*(?:\.\d+)?%?(?!\w)")
 
 
 def numeric_claims(text):
-    text = re.sub(r"(?m)^\s*\d+[.)]\s+", "", text)
+    text = re.sub(r"(?m)^[ \t]*(?:#{1,6}[ \t]+)?\d+[.)][ \t]+", "", text)
     return {part.replace(",", "") for part in NUMBER.findall(text)}
 
 

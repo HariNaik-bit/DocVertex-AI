@@ -54,7 +54,7 @@ def test_pdf_discretionary_hyphen_is_normalized_before_screening_and_recoverable
     quote = "The observatory uses a temperature regulator."
     provider.generate.return_value = GeneratedAnswer(
         insufficient=False,
-        answer="### Document overview\n\n" + quote + " [1]",
+        answer="### 1. Document overview\n\n" + quote + " [1]",
         evidence=[{"source_id": 1, "quote": quote}],
     )
     output = answer(engine(provider), "Summarize PDF", [document("ordinary.pdf", *chunks)], gemini_consent=True)
@@ -143,6 +143,7 @@ def test_otherwise_plausible_generated_number_with_wrong_summary_marker_is_rejec
     result = answer(rag, "Summarize this PDF", [doc], gemini_consent=True)
     assert result.answer_origin == "extractive" and result.provider_status == "unverified"
     assert result.model_calls == 2 and all(item.excerpt in (one, two) for item in result.citations)
+    assert result.verification_status == "misattributed_claim"
 
 
 def test_extract_marks_ocr_coverage_gap_and_exports_inline_pages():
@@ -155,3 +156,16 @@ def test_extract_marks_ocr_coverage_gap_and_exports_inline_pages():
                               assessment=result.model_dump(mode="json"))
     exported = export_text("Scan", "2026-01-01", [message])
     assert "(scanned.pdf, p. 1)" in exported and "[source:" not in exported
+
+
+def test_distinct_quotes_from_one_chunk_each_get_their_own_inline_reference():
+    one, two = "The irrigation test used 15 liters.", "The aeration test used 25 liters."
+    doc = document("operations.pdf", Chunk(1, one + " " + two))
+    rag = engine()
+    rag.generator.generate.return_value = GeneratedAnswer(insufficient=False,
+        answer=f"### Important topics\n\n- {one} [1]\n- {two} [1]",
+        evidence=[{"source_id": 1, "quote": one}, {"source_id": 1, "quote": two}])
+    result = answer(rag, "Summarize this PDF", [doc], gemini_consent=True)
+    assert result.answer_origin == "gemini"
+    assert [item.excerpt for item in result.inline_sources] == [one, two]
+    assert "[source:1]" in result.answer and "[source:2]" in result.answer

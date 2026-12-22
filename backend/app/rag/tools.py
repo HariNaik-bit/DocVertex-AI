@@ -67,6 +67,7 @@ def action_plan(engine, request, documents, tool, progress=None, cancelled=None)
     retrieval_ms = (perf_counter() - started) * 1000
     generation_ms = verification_ms = 0.0
     calls = count = 0
+    verification_status = None
     sections, citations, inline_sources = [], [], []
     partial = bool(partial)
     for index, batch in enumerate(batches, 1):
@@ -93,6 +94,7 @@ def action_plan(engine, request, documents, tool, progress=None, cancelled=None)
             error.completed_model_calls = calls + getattr(error, "completed_model_calls", 0)
             raise
         calls += answer.model_calls
+        verification_status = answer.verification_status or verification_status
         count += len(batch)
         generation_ms += answer.generation_ms
         verification_ms += answer.verification_ms
@@ -118,6 +120,7 @@ def action_plan(engine, request, documents, tool, progress=None, cancelled=None)
     return Answer(answer=final, citations=unique, retrieval_ms=round(retrieval_ms, 2),
                   generation_ms=round(generation_ms, 2), verification_ms=round(verification_ms, 2),
                   retrieved_chunks=count, model_calls=calls, tool=tool, inline_sources=inline_sources,
+                  verification_status=verification_status,
                   answer_origin="gemini" if unique else None, support=("partial" if partial else "supported") if unique else "insufficient")
 
 
