@@ -11,8 +11,9 @@ import ContentSearch from '../components/ContentSearch'
 import { useRelease } from '../ReleaseAccess'
 import { request, requestBlob, requestChatStream, uploadPdf } from '../services/api'
 import '../workspace.css'
+import '../knowledge-workspace.css'
 
-export default function Workspace({ persistent = false, view = 'chat', path = '/chat', navigate }) {
+export default function Workspace({ persistent = false, view = 'chat', path = '/chat', navigate, navigation }) {
   const restricted = useRelease()
   const [geminiConsent, setGeminiConsent] = useState(false)
   const [documents, setDocuments] = useState([])
@@ -34,7 +35,8 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
   const [expanded, setExpanded] = useState(false)
   const [libraryOpen, setLibraryOpen] = useState(null)
   const [evidenceOpen, setEvidenceOpen] = useState(null)
-  const [sidebarMode, setSidebarMode] = useState('chats')
+  const [navigationOpen, setNavigationOpen] = useState(true)
+  const [drawerMode, setDrawerMode] = useState(null)
   const [conversationRevision, setConversationRevision] = useState(0)
   const [savingChat, setSavingChat] = useState(false)
   const [offline, setOffline] = useState(() => navigator.onLine === false)
@@ -46,11 +48,14 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
   const [tablet, setTablet] = useState(() => window.matchMedia?.('(max-width: 1120px)').matches ?? false)
   const [mobile, setMobile] = useState(() => window.matchMedia?.('(max-width: 740px)').matches ?? false)
   const [evidenceWidth, setEvidenceWidth] = useState(40)
+  const [knowledgeWidth, setKnowledgeWidth] = useState(320)
   const grid = useRef(null)
   const drag = useRef(null)
   const showLibrary = libraryOpen ?? (!tablet || view === 'documents')
-  const showEvidence = evidenceOpen ?? (!mobile && (!chatSidebar || Boolean(preview)))
-  const drawerOpen = chatSidebar && tablet && showLibrary
+  const showEvidence = evidenceOpen ?? (!mobile && !chatSidebar)
+  const drawerOpen = chatSidebar && tablet && Boolean(drawerMode)
+  const readerInPanel = showEvidence && (!chatSidebar || !tablet)
+  const showKnowledge = chatSidebar && !tablet && showLibrary && !readerInPanel
 
   useEffect(() => {
     const syncNetwork = () => setOffline(navigator.onLine === false)
@@ -69,34 +74,35 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
       if (document.querySelector('dialog[open]') && !drawer.current?.open) return
       event.preventDefault()
       focusChatSearch.current = true
-      setSidebarMode('chats')
-      setLibraryOpen(true)
-      if (chatSearch.current && showLibrary && sidebarMode === 'chats') {
-        chatSearch.current.focus()
-        focusChatSearch.current = false
+      if (tablet) {
+        if (!drawer.current?.open) drawerTrigger.current = document.activeElement
+        setDrawerMode('chats')
+      } else {
+        setNavigationOpen(true)
+        if (chatSearch.current && navigationOpen) {
+          chatSearch.current.focus()
+          focusChatSearch.current = false
+        }
       }
     }
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
-  }, [chatSidebar, showLibrary, sidebarMode])
+  }, [chatSidebar, tablet, navigationOpen])
 
   useEffect(() => {
     if (!drawerOpen || !drawer.current) return
     const dialog = drawer.current
     if (!dialog.open) dialog.showModal?.()
-    if (focusChatSearch.current && chatSearch.current) {
-      chatSearch.current.focus()
-      focusChatSearch.current = false
-    }
     return () => { if (dialog.open) dialog.close?.() }
-  }, [drawerOpen, sidebarMode])
+  }, [drawerOpen])
 
   useEffect(() => {
-    if (!drawerOpen && showLibrary && sidebarMode === 'chats' && focusChatSearch.current && chatSearch.current) {
+    const canFocus = tablet ? drawerOpen && drawerMode === 'chats' : navigationOpen
+    if (canFocus && focusChatSearch.current && chatSearch.current) {
       chatSearch.current.focus()
       focusChatSearch.current = false
     }
-  }, [drawerOpen, showLibrary, sidebarMode])
+  }, [drawerOpen, drawerMode, navigationOpen, tablet])
 
   useEffect(() => {
     const tabletQuery = window.matchMedia?.('(max-width: 1120px)')
@@ -146,6 +152,7 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
     setProgress('')
     setPendingAnswer('')
     setExpanded(false)
+    setEvidenceOpen(false)
     setTurns([])
     setQuestion('')
     setGeminiConsent(false)
@@ -242,11 +249,17 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
     }
   }
 
-  function showSources(sources) {
+  function showSources(sources, reveal = false) {
     setCitations(sources)
     const first = sources.find(source => documents.some(doc => doc.id === source.document_id))
     setPreview(first ? { ...first, navigation: 'matches' } : null)
-    if (!mobile && sources.length) setEvidenceOpen(true)
+    if (chatSidebar) {
+      if (!first) setEvidenceOpen(false)
+      else if (reveal) {
+        setEvidenceOpen(true)
+        if (tablet) setExpanded(true)
+      }
+    } else if (!mobile && sources.length) setEvidenceOpen(true)
   }
 
   function openPage(source, sources = citations) {
@@ -254,22 +267,37 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
     setCitations(sources)
     setPreview({ ...source, navigation: source.excerpt ? 'matches' : 'all' })
     setEvidenceOpen(true)
-    if (mobile) setExpanded(true)
+    if (chatSidebar ? tablet : mobile) setExpanded(true)
   }
 
+  function toggleEvidence() {
+    if (showEvidence) {
+      setExpanded(false)
+      setEvidenceOpen(false)
+      return
+    }
+    const source = citations.find(item => documents.some(doc => doc.id === item.document_id))
+    if (!preview && source) setPreview({ ...source, navigation: 'matches' })
+    if ((chatSidebar ? tablet : mobile) && (preview || source)) setExpanded(true)
+    setEvidenceOpen(true)
+  }
+
+  const resizeKnowledge = width => setKnowledgeWidth(Math.max(264, Math.min(440, width)))
   const resizeEvidence = value => setEvidenceWidth(Math.max(30, Math.min(56, value)))
 
   function startResize(event) {
     const width = grid.current?.clientWidth
     if (!width || event.button !== 0) return
     event.currentTarget.setPointerCapture?.(event.pointerId)
-    drag.current = { pointer: event.pointerId, x: event.clientX, width, initial: evidenceWidth }
+    drag.current = { pointer: event.pointerId, x: event.clientX, width,
+      initial: chatSidebar ? knowledgeWidth : evidenceWidth }
   }
 
   function moveResize(event) {
     if (drag.current?.pointer !== event.pointerId) return
     const { x, width, initial } = drag.current
-    resizeEvidence(Math.round(initial + (x - event.clientX) / width * 100))
+    if (chatSidebar) resizeKnowledge(initial + event.clientX - x)
+    else resizeEvidence(Math.round(initial + (x - event.clientX) / width * 100))
   }
 
   async function conversationAction(action) {
@@ -370,7 +398,7 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query, document_ids: availableSelection }),
       })
-      showSources(results)
+      showSources(results, true)
     } catch (error) {
       notify(error.message, true)
     }
@@ -391,19 +419,26 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
   }
 
   function toggleSidebar(mode, event) {
+    if (!tablet) {
+      if (mode === 'chats') setNavigationOpen(!navigationOpen)
+      else {
+        setLibraryOpen(!showKnowledge || !event.currentTarget.closest('.workspace-layout-tools'))
+        setEvidenceOpen(false)
+      }
+      return
+    }
     drawerTrigger.current = event.currentTarget
-    setSidebarMode(mode)
-    setLibraryOpen(!showLibrary || sidebarMode !== mode)
+    setDrawerMode(mode)
   }
 
   function closeDrawer() {
     if (drawer.current?.open) drawer.current.close()
-    setLibraryOpen(false)
+    setDrawerMode(null)
     drawerTrigger.current?.focus()
   }
 
   function openConversation(id) {
-    if (tablet) setLibraryOpen(false)
+    if (drawerOpen) closeDrawer()
     navigate('/chat/' + id)
   }
 
@@ -426,7 +461,7 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
         }),
       })
     }} />
-  const library = <DocumentSidebar documents={documents} selected={availableSelection} upload={upload} uploadState={uploadState} loading={status === 'Connecting…'} remove={doc => setConfirmation({
+  const library = <DocumentSidebar documents={documents} selected={availableSelection} upload={upload} uploadState={uploadState} compact={chatSidebar} loading={status === 'Connecting…'} remove={doc => setConfirmation({
             title: 'Remove PDF?', description: doc.name + ' will be removed from your library and excluded from future searches.',
             action: 'Remove PDF', run: () => remove(doc),
           })}
@@ -435,14 +470,30 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
           toggle={id => setSelected(ids => ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id])}
           selectAll={checked => setSelected(checked ? documents.map(doc => doc.id) : [])} />
 
-  const sidebar = chatSidebar ? <>
-    <div className="sidebar-switch" role="group" aria-label="Sidebar sections">
-      <button type="button" className="button text-button" aria-pressed={sidebarMode === 'chats'} onClick={() => setSidebarMode('chats')}>Chats</button>
-      <button type="button" className="button text-button" aria-pressed={sidebarMode === 'documents'} onClick={() => setSidebarMode('documents')}>Library</button>
-    </div>
-    <div hidden={sidebarMode !== 'chats'}>{chats}</div>
-    <div hidden={sidebarMode !== 'documents'}>{library}</div>
-  </> : library
+  const sidebar = <div className="workspace-navigation">
+    {navigation?.brand}
+    {navigation && <nav aria-label="Workspace navigation">{navigation.links}</nav>}
+    <div className="workspace-history">{chats}</div>
+    {navigation && <div className="workspace-account">{navigation.account}</div>}
+  </div>
+
+  function resizeHandle(evidence = false) {
+    const label = evidence ? 'evidence' : 'knowledge'
+    const min = chatSidebar ? 264 : 30
+    const max = chatSidebar ? 440 : 56
+    const current = chatSidebar ? knowledgeWidth : evidenceWidth
+    return <div className="evidence-resize panel-resize" role="separator" aria-label={'Resize ' + label + ' panel'}
+      aria-controls={evidence ? 'workspace-evidence' : 'workspace-library'} aria-orientation="vertical"
+      aria-valuemin={min} aria-valuemax={max} aria-valuenow={current} tabIndex={0}
+      onPointerDown={startResize} onPointerMove={moveResize}
+      onLostPointerCapture={() => { drag.current = null }} onPointerUp={() => { drag.current = null }}
+      onPointerCancel={() => { drag.current = null }} onKeyDown={event => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+        event.preventDefault()
+        if (chatSidebar) resizeKnowledge({ ArrowLeft: current - 16, ArrowRight: current + 16, Home: min, End: max }[event.key])
+        else resizeEvidence({ ArrowLeft: current + 2, ArrowRight: current - 2, Home: min, End: max }[event.key])
+      }} />
+  }
 
   return (
     <div className={persistent ? undefined : 'app'} data-theme={persistent ? undefined : theme}>
@@ -457,20 +508,19 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
           </div>
         </div>
       </header>}
-      <main ref={grid} className="workspace" data-view={view} data-library={showLibrary && !drawerOpen} data-evidence={showEvidence} data-phase7={chatSidebar}
-        style={{ '--evidence-width': evidenceWidth + '%' }}>
+      <main ref={grid} className="workspace" data-view={view} data-library={chatSidebar ? showKnowledge : showLibrary}
+        data-evidence={readerInPanel} data-phase7={chatSidebar} data-navigation={chatSidebar && !tablet && navigationOpen}
+        style={{ '--evidence-width': evidenceWidth + '%', '--knowledge-width': knowledgeWidth + 'px' }}>
         <div className="workspace-layout-tools">
           <h1>{view === 'documents' ? 'Documents' : 'Document chat'}</h1>
           <div className="actions" role="group" aria-label="Workspace panels">
-          {chatSidebar && <button className="button secondary" type="button" aria-expanded={showLibrary && sidebarMode === 'chats'} aria-controls="workspace-library"
+          {chatSidebar && <button className="button secondary" type="button" aria-expanded={tablet ? drawerMode === 'chats' : navigationOpen} aria-controls="workspace-navigation"
             onClick={event => toggleSidebar('chats', event)}><PanelLeft size={16} /> Chats</button>}
-          <button className="button secondary" type="button" aria-expanded={showLibrary && (!chatSidebar || sidebarMode === 'documents')} aria-controls="workspace-library"
+          <button className="button secondary" type="button" aria-expanded={chatSidebar ? (tablet ? drawerMode === 'documents' : showKnowledge) : showLibrary} aria-controls="workspace-library"
             onClick={event => chatSidebar ? toggleSidebar('documents', event) : setLibraryOpen(!showLibrary)}><FilePlus2 size={16} /> Library</button>
           <button className="button secondary" type="button" aria-expanded={showEvidence} aria-controls="workspace-evidence"
-            onClick={() => {
-              if (mobile && preview && !showEvidence) setExpanded(true)
-              setEvidenceOpen(!showEvidence)
-            }}><PanelRight size={16} /> Evidence</button>
+            disabled={chatSidebar && tablet && !preview && !citations.length}
+            onClick={toggleEvidence}><PanelRight size={16} /> Evidence</button>
           </div>
           {status === 'API unavailable' && !offline && <div className="workspace-error">
             <p className="inline-error" role="alert">The workspace could not load your library.</p>
@@ -481,24 +531,30 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
           </div>}
         </div>
         {chatSidebar && tablet ? (
-          <dialog ref={drawer} id="workspace-library" className="chat-drawer" aria-label="Chat and document sidebar"
-            onCancel={closeDrawer} onKeyDown={event => {
-              if (event.key === 'Escape') { event.preventDefault(); closeDrawer() }
-            }} onClick={event => { if (event.target === event.currentTarget) closeDrawer() }}>
+          <dialog ref={drawer} className="chat-drawer" data-drawer={drawerMode} aria-label="Chat and document sidebar"
+            onCancel={event => { event.preventDefault(); closeDrawer() }}
+            onClick={event => { if (event.target === event.currentTarget) closeDrawer() }}>
             <div className="chat-drawer-frame">
-              <div className="drawer-header"><strong>Workspace</strong><button type="button" className="icon-button"
-                aria-label="Close sidebar" onClick={closeDrawer}><X size={19} /></button></div>
-              {sidebar}
+              <div className="drawer-header"><strong>{drawerMode === 'documents' ? 'Knowledge Base' : 'Workspace'}</strong>
+                <button type="button" className="icon-button" aria-label="Close sidebar" onClick={closeDrawer}><X size={19} /></button>
+              </div>
+              <div id="workspace-navigation" hidden={drawerMode !== 'chats'}>{sidebar}</div>
+              <div id="workspace-library" hidden={drawerMode !== 'documents'}>{library}</div>
             </div>
           </dialog>
-        ) : <div className="workspace-library" id="workspace-library" hidden={!showLibrary}>{sidebar}</div>}
+        ) : <>
+          {chatSidebar && <div className="workspace-navigation-panel" id="workspace-navigation" hidden={!navigationOpen}>{sidebar}</div>}
+          <div className="workspace-library" id="workspace-library" hidden={chatSidebar ? !showKnowledge : !showLibrary}>
+            {chatSidebar && showKnowledge && resizeHandle()}{library}
+          </div>
+        </>}
         <div className="workspace-center">
         {view === 'documents' ? <ContentSearch selected={availableSelection} showSources={showSources}
           documents={documents} openPage={openPage} preview={preview} /> :
           <ChatPanel turns={turns} question={question} setQuestion={setQuestion} busy={busy || loadingHistory}
             selectedCount={availableSelection.length} selectedDocuments={documents.filter(doc => availableSelection.includes(doc.id))}
             attach={chatSidebar ? event => toggleSidebar('documents', event) : undefined} offline={offline}
-            loadingHistory={loadingHistory}
+            loadingHistory={loadingHistory} serviceStatus={chatSidebar ? (offline ? 'Offline' : status) : undefined}
             geminiConsent={restricted ? geminiConsent : undefined} setGeminiConsent={setGeminiConsent}
             options={persistent ? toolOptions : undefined} setOptions={setToolOptions} progress={progress} pendingAnswer={pendingAnswer}
             cancel={persistent && busy ? () => {
@@ -514,20 +570,12 @@ export default function Workspace({ persistent = false, view = 'chat', path = '/
             }} showSources={showSources} notify={notify}
             documents={documents} openPage={openPage} preview={preview} />}
         </div>
-        <div className="workspace-evidence" id="workspace-evidence" hidden={!showEvidence && !expanded}>
-          {!tablet && showEvidence && <div className="evidence-resize" role="separator" aria-label="Resize evidence panel"
-            aria-controls="workspace-evidence" aria-orientation="vertical" aria-valuemin={30} aria-valuemax={56}
-            aria-valuenow={evidenceWidth} tabIndex={0} onPointerDown={startResize} onPointerMove={moveResize}
-            onLostPointerCapture={() => { drag.current = null }} onPointerUp={() => { drag.current = null }}
-            onPointerCancel={() => { drag.current = null }} onKeyDown={event => {
-              if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
-              event.preventDefault()
-              resizeEvidence({ ArrowLeft: evidenceWidth + 2, ArrowRight: evidenceWidth - 2, Home: 30, End: 56 }[event.key])
-            }} />}
+        <div className="workspace-evidence" id="workspace-evidence" hidden={!readerInPanel && !expanded}>
+          {!tablet && readerInPanel && resizeHandle(true)}
           <EvidencePanel citations={citations} preview={preview} selectPreview={setPreview} documents={documents}
-            protectedPreview={persistent} collapsed={!showEvidence} expanded={expanded} setExpanded={value => {
+            protectedPreview={persistent} collapsed={!readerInPanel} expanded={expanded} setExpanded={value => {
               setExpanded(value)
-              if (mobile && !value) setEvidenceOpen(false)
+              if ((chatSidebar ? tablet : mobile) && !value) setEvidenceOpen(false)
             }} openPage={openPage} showPassage={view === 'chat'} />
         </div>
       </main>

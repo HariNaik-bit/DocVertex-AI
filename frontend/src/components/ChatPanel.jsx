@@ -13,7 +13,7 @@ const suggestions = [
 
 export default function ChatPanel({ turns, question, setQuestion, ask, regenerate, clear, busy, selectedCount, showSources, notify,
   options, setOptions, progress, cancel, exportConversation, searchKeyword, geminiConsent, setGeminiConsent, documents, openPage, preview,
-  selectedDocuments = [], attach, offline = false, loadingHistory = false, pendingAnswer = '' }) {
+  selectedDocuments = [], attach, offline = false, loadingHistory = false, pendingAnswer = '', serviceStatus }) {
   const textarea = useRef(null)
   const feed = useRef(null)
   const following = useRef(true)
@@ -60,7 +60,12 @@ export default function ChatPanel({ turns, question, setQuestion, ask, regenerat
   return (
     <section className="panel chat" aria-label="Document chat">
       <div className="panel-title">
-        <Sparkles size={18} /><h2>Conversation</h2>
+        {serviceStatus ? <>
+          <span className="assistant-mark" aria-hidden="true"><Sparkles size={18} /></span>
+          <div className="assistant-heading"><h2>DocVertex Assistant</h2>
+            <p className="assistant-status" role="status" data-connected={serviceStatus === 'API connected'}>{serviceStatus}</p>
+          </div>
+        </> : <><Sparkles size={18} /><h2>Conversation</h2></>}
         {exportConversation && <details className="export-menu"><summary>Export</summary><select aria-label="Export conversation" value="" onChange={event => exportConversation(event.target.value)}>
           <option value="" disabled>Format</option><option value="md">Markdown</option>
           <option value="txt">Text</option><option value="pdf">PDF</option>

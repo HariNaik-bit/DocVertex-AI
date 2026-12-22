@@ -5,6 +5,7 @@ on:
       - codex/docvertex-ai-final-release
       - codex/askmydocs-final-release
       - codex/docvertex-ai-phase7-release
+      - codex/docvertex-ai-premium-workspace
 permissions:
   contents: read
 jobs:

@@ -65,6 +65,7 @@ export default function App() {
   const route = activeRoute(path)
   const privateShell = Boolean(user && !publicRoute)
   const landing = path === '/'
+  const workspaceChat = privateShell && route?.to === '/chat'
 
   useEffect(() => {
     let mounted = true
@@ -122,44 +123,13 @@ export default function App() {
     notice.querySelector('summary')?.focus()
   }
 
-  let content
-  if (landing) content = <Landing navigate={navigate} user={user} restricted={restricted} openPrivacy={openPrivacy} />
-  else if (loading) content = <main className="account-page"><div className="loading" role="status">Checking your {PRODUCT_NAME} session…<div /><div /></div></main>
-  else if (!publicRoute && !route) content = <NotFound navigate={navigate} user={user} />
-  else if (!user || publicRoute) content = <AuthForm key={path} register={path === '/register'} navigate={navigate} protectedRoute={!publicRoute} />
-  else if (path === '/dashboard') content = <Dashboard navigate={navigate} />
-  else if (path === '/settings') content = <Settings user={user} setUser={setUser} theme={theme} setTheme={setTheme} navigate={navigate} />
-  else if (path === '/evaluation') content = <main className="dashboard-page evaluation-page">
-    <header className="page-heading"><h1>Evaluation</h1><p className="muted">Review recorded answer, citation and retrieval results on synthetic PDFs.</p></header>
-    <EvaluationResults />
-  </main>
-  else if (route?.to === '/documents') content = <Workspace key="documents" persistent view="documents" path={path} navigate={navigate} />
-  else content = <Workspace key={user.id} persistent path={path} navigate={navigate} />
-
-  const page = landing ? content : <div className="main-content" id="main-content" ref={mainRef} tabIndex={-1}>
-    {menuError && <p className="shell-error inline-error" role="alert">{menuError}</p>}
-    {privateShell ? <ConsentBoundary user={user}><Suspense fallback={
-      <div className="loading route-loading" role="status">Opening workspace…<div /><div /></div>
-    }>{content}</Suspense></ConsentBoundary> : content}
-  </div>
-
-  return <div className="app" data-theme={theme} data-page={landing ? 'landing' : privateShell ? 'workspace' : 'account'}>
-    <a className="skip-link" href="#main-content">Skip to content</a>
-    {restricted && <ReleaseNotice noticeRef={noticeRef} />}
-    <header className="topbar site-header">
-      <div className="topbar-inner">
-        {privateShell && <button type="button" id="mobile-nav-toggle" className="icon-button mobile-nav-toggle" aria-label={navOpen ? 'Close workspace navigation' : 'Open workspace navigation'}
-          aria-expanded={navOpen} aria-controls="workspace-nav" onClick={() => setNavOpen(!navOpen)}>{navOpen ? <X size={20} /> : <Menu size={20} />}</button>}
-        <Brand navigate={navigate} user={user} />
-        {landing && <PublicNavigation />}
-        {privateShell && route && <span className="header-location">{route.name}</span>}
-        <div className="actions header-actions">
+  const themeControl = (
           <button className="icon-button theme-control" type="button" title={theme === 'light' ? 'Dark mode' : 'Light mode'}
             aria-label={'Use ' + (theme === 'light' ? 'dark' : 'light') + ' mode'}
             onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}</button>
-          {landing && !user && <Link to="/login" navigate={navigate} className="button secondary">Sign in</Link>}
-          {landing && user && <Link to="/dashboard" navigate={navigate} className="button secondary">Workspace</Link>}
-          {privateShell && <details ref={profileRef} className="profile-menu">
+  )
+  const accountMenu = user && (
+    <details ref={profileRef} className="profile-menu">
             <summary title="Account menu">
               <span className="profile-avatar" aria-hidden="true">{user.full_name.split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase()}</span>
               <span className="profile-name">{user.full_name}</span><ChevronDown size={14} />
@@ -172,17 +142,63 @@ export default function App() {
                 catch (error) { setMenuError(error.message) }
               }}><LogOut size={15} /> Sign out</button>
             </div>
-          </details>}
+          </details>
+  )
+  const navigationLinks = (chat = false) => navigation
+    .filter(({ to }) => !chat || to === '/dashboard' || to === '/documents' || to === '/evaluation')
+    .map(({ to, name, icon: Icon }) => <Link key={to} to={to} navigate={navigate} title={name}
+      aria-label={chat && to === '/documents' ? 'My Documents' : name} aria-current={route?.to === to ? 'page' : undefined}>
+      <Icon size={18} aria-hidden="true" /><span>{chat && to === '/documents' ? <>My <span>Documents</span></> : name}</span>
+    </Link>)
+  const workspaceNavigation = workspaceChat ? {
+    brand: <Brand navigate={navigate} user={user} />,
+    links: navigationLinks(true),
+    account: <>{accountMenu}{themeControl}</>,
+  } : undefined
+
+  let content
+  if (landing) content = <Landing navigate={navigate} user={user} restricted={restricted} openPrivacy={openPrivacy} />
+  else if (loading) content = <main className="account-page"><div className="loading" role="status">Checking your {PRODUCT_NAME} session…<div /><div /></div></main>
+  else if (!publicRoute && !route) content = <NotFound navigate={navigate} user={user} />
+  else if (!user || publicRoute) content = <AuthForm key={path} register={path === '/register'} navigate={navigate} protectedRoute={!publicRoute} />
+  else if (path === '/dashboard') content = <Dashboard navigate={navigate} />
+  else if (path === '/settings') content = <Settings user={user} setUser={setUser} theme={theme} setTheme={setTheme} navigate={navigate} />
+  else if (path === '/evaluation') content = <main className="dashboard-page evaluation-page">
+    <header className="page-heading"><h1>Evaluation</h1><p className="muted">Review recorded answer, citation and retrieval results on synthetic PDFs.</p></header>
+    <EvaluationResults />
+  </main>
+  else if (route?.to === '/documents') content = <Workspace key="documents" persistent view="documents" path={path} navigate={navigate} />
+  else content = <Workspace key={user.id} persistent path={path} navigate={navigate} navigation={workspaceNavigation} />
+
+  const page = landing ? content : <div className="main-content" id="main-content" ref={mainRef} tabIndex={-1}>
+    {menuError && <p className="shell-error inline-error" role="alert">{menuError}</p>}
+    {privateShell ? <ConsentBoundary user={user}><Suspense fallback={
+      <div className="loading route-loading" role="status">Opening workspace…<div /><div /></div>
+    }>{content}</Suspense></ConsentBoundary> : content}
+  </div>
+
+  return <div className="app" data-theme={theme} data-page={landing ? 'landing' : privateShell ? 'workspace' : 'account'} data-chat-workspace={workspaceChat || undefined}>
+    <a className="skip-link" href="#main-content">Skip to content</a>
+    {restricted && <ReleaseNotice noticeRef={noticeRef} />}
+    <header className="topbar site-header">
+      <div className="topbar-inner">
+        {privateShell && !workspaceChat && <button type="button" id="mobile-nav-toggle" className="icon-button mobile-nav-toggle" aria-label={navOpen ? 'Close workspace navigation' : 'Open workspace navigation'}
+          aria-expanded={navOpen} aria-controls="workspace-nav" onClick={() => setNavOpen(!navOpen)}>{navOpen ? <X size={20} /> : <Menu size={20} />}</button>}
+        <Brand navigate={navigate} user={user} />
+        {landing && <PublicNavigation />}
+        {privateShell && !workspaceChat && route && <span className="header-location">{route.name}</span>}
+        <div className="actions header-actions">
+          {!workspaceChat && themeControl}
+          {landing && !user && <Link to="/login" navigate={navigate} className="button secondary">Sign in</Link>}
+          {landing && user && <Link to="/dashboard" navigate={navigate} className="button secondary">Workspace</Link>}
+          {privateShell && !workspaceChat && accountMenu}
         </div>
       </div>
     </header>
-    {privateShell ? <div className="app-layout" data-nav-expanded={expanded} data-mobile-open={navOpen}>
+    {privateShell && !workspaceChat ? <div className="app-layout" data-nav-expanded={expanded} data-mobile-open={navOpen}>
       <aside className="nav-rail">
         <nav id="workspace-nav" aria-label="Workspace navigation">
-          {navigation.map(({ to, name, icon: Icon }) => <Link key={to} to={to} navigate={navigate} title={name}
-            aria-label={name} aria-current={route?.to === to ? 'page' : undefined}>
-            <Icon size={20} aria-hidden="true" /><span>{name}</span>
-          </Link>)}
+          {navigationLinks()}
         </nav>
         <button type="button" className="icon-button rail-toggle" aria-label={expanded ? 'Collapse navigation' : 'Expand navigation'}
           aria-controls="workspace-nav" aria-expanded={expanded} title={expanded ? 'Collapse navigation' : 'Expand navigation'} onClick={() => setExpanded(!expanded)}>

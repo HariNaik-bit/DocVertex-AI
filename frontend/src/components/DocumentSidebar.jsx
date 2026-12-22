@@ -11,7 +11,7 @@ const stageLabels = {
   indexing: 'Building search index',
 }
 
-export default function DocumentSidebar({ documents, selected, toggle, selectAll, preview, remove, upload, uploadState, showMetadata, loading = false, requireDeclaration = false }) {
+export default function DocumentSidebar({ documents, selected, toggle, selectAll, preview, remove, upload, uploadState, showMetadata, compact = false, loading = false, requireDeclaration = false }) {
   const picker = useRef(null)
   const [filter, setFilter] = useState('')
   const [dragging, setDragging] = useState(false)
@@ -32,7 +32,7 @@ export default function DocumentSidebar({ documents, selected, toggle, selectAll
 
   return (
     <aside className="panel library" aria-label="Document library">
-      <div className="panel-title"><Files size={18} /><h2>Library</h2><span className="count">{documents.length}</span></div>
+      <div className="panel-title"><Files size={18} /><h2>{compact ? 'Knowledge Base' : 'Library'}</h2><span className="count">{documents.length}</span></div>
       {requireDeclaration && <label className="workspace-declaration">
         <input type="checkbox" checked={eligible} disabled={!!uploadState} onChange={event => {
           setEligible(event.target.checked)
@@ -62,7 +62,7 @@ export default function DocumentSidebar({ documents, selected, toggle, selectAll
           addFiles(event.target.files)
           event.target.value = ''
         }} />
-        <small>or drag and drop here</small>
+        <small>Drag and drop PDFs · 10 MiB per file</small>
       </div>
       {uploadState && (
         <div className="upload-progress" role="status">
@@ -78,11 +78,14 @@ export default function DocumentSidebar({ documents, selected, toggle, selectAll
       {!loading && visible.length === 0 && <p className="muted sidebar-empty">{documents.length ? 'No PDFs match your search.' : 'Your uploaded PDFs will appear here.'}</p>}
       <ul className="document-list">
         {visible.map(doc => (
-          <li key={doc.id} className="document">
+          <li key={doc.id} className="document" data-selected={selected.includes(doc.id)}>
             <input type="checkbox" checked={selected.includes(doc.id)} onChange={() => toggle(doc.id)} aria-label={`Include ${doc.name} in questions`} />
             <button type="button" className="document-title" onClick={() => preview(doc)} title={doc.name}>
               <FileText size={16} />
               <span><strong>{doc.name}</strong><small>{doc.page_count} {doc.page_count === 1 ? 'page' : 'pages'} · {Math.max(1, Math.round(doc.size / 1024))} KB</small>
+                {compact && doc.status && <small className="document-status" data-ready={doc.status === 'ready'}>
+                  {doc.status === 'ready' ? 'Indexed' : doc.status.replaceAll('_', ' ')}
+                </small>}
                 {showMetadata && doc.uploaded_at && <small className="upload-meta">{new Date(doc.uploaded_at).toLocaleString()} · {doc.status}</small>}
                 {!!doc.ocr_pages?.length && <small className="upload-meta">Scanned pages · {doc.ocr_pages
                   .map(item => `p. ${item.page} ${item.status.replaceAll('_', ' ')}`).join(', ')}</small>}</span>
