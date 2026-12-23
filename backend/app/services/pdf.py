@@ -44,7 +44,13 @@ def exact_evidence_rects(page, excerpt: str):
         if word[4] != tokens[0]:
             continue
         span = words[index:index + len(tokens)]
-        if [part[4] for part in span] == tokens and all(part[5] == word[5] for part in span):
+        if [part[4] for part in span] == tokens and all(
+            earlier[5] == later[5] or (
+                0 < later[1] - earlier[1] <= 2 * max(earlier[3] - earlier[1], later[3] - later[1])
+                and later[0] < earlier[2]
+            )
+            for earlier, later in zip(span, span[1:])
+        ):
             matches.append(span)
             if len(matches) > 1:
                 return []

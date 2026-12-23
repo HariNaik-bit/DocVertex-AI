@@ -172,7 +172,17 @@ def retrieve(settings, embed, question, previous, documents, *, semantic_only=Fa
                       lexical_hit_count[i] >= (2 if len(query_terms) > 1 else 1))]
     candidates.sort(key=lambda i: (i in primary, i in mentions, semantic[i] + .35 * lexical[i] / lex_scale),
                     reverse=True)
-    if primary and ids and not re.search(r"\b(where|which|suitable|recommended for)\b", question, re.I):
+    technical_explanation = (
+        len(ids) == 1 and re.match(r"[A-Z]{2,}\d", next(iter(ids)))
+        and re.search(r"^\s*(?:please\s+)?(?:explain|describe|how\s+(?:does|do|is))\b", question, re.I)
+    )
+    if technical_explanation:
+        identifier = next(iter(ids))
+        definition = re.compile(rf"\b{re.escape(identifier)}\b\s*(?:\([^)]+\)\s*)?"
+                                r"(?:is\b|uses\b|provides\b|supports\b|header\b|address\b)", re.I)
+        candidates.sort(key=lambda i: (bool(definition.search(records[i][1].text)),
+                                      semantic[i] + .35 * lexical[i] / lex_scale), reverse=True)
+    elif primary and ids and not re.search(r"\b(where|which|suitable|recommended for)\b", question, re.I):
         candidates = [i for i in candidates if i in primary]
     if mode == "overview":
         # Small documents fit in source order; for larger ones take representatives across pages first.
@@ -202,9 +212,10 @@ def retrieve(settings, embed, question, previous, documents, *, semantic_only=Fa
         remaining = candidates if mode == "complete_list" or not anchored else anchored
         candidates = list(dict.fromkeys([*seeds, *referenced_rows, *neighbors, *section_matches, *remaining]))
     else:
-        if primary:
+        if primary and not technical_explanation:
             candidates = [i for i in candidates if i in primary] + [i for i in candidates if i not in primary]
-        candidates = candidates[:settings.retrieval_count]
+        limit = settings.retrieval_count + (3 if technical_explanation else 0)
+        candidates = candidates[:limit]
     hits, truncated = budgeted(settings, records, candidates)
     return Retrieval(mode, hits, truncated)
 

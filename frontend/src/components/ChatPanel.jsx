@@ -99,7 +99,8 @@ export default function ChatPanel({ turns, question, setQuestion, ask, regenerat
           <p>Upload a PDF or select a document from your library to start.</p>
         </div>}
         {turns.map((turn, index) => {
-          const summary = (turn.tool === 'summary' || turn.tool === 'comparison') && turn.answer_origin
+          const summary = turn.answer_origin === 'extractive' ||
+            ((turn.tool === 'summary' || turn.tool === 'comparison') && turn.answer_origin)
           const groups = summary ? groupCitations(turn.citations) : []
           const openSource = openPage ? source => openPage(source, turn.citations) : undefined
           const sources = turn.inline_sources || []
@@ -122,7 +123,7 @@ export default function ChatPanel({ turns, question, setQuestion, ask, regenerat
           return <article className="turn" key={index}>
             <div className="question-bubble">{turn.question}</div>
             <div className="answer">
-              <div className="answer-label"><Sparkles size={16} /> {turn.answer_origin === 'extractive' ? 'Extractive summary · Private' :
+              <div className="answer-label"><Sparkles size={16} /> {turn.answer_origin === 'extractive' ? (turn.tool === 'search' || turn.tool === 'questions' ? 'Extractive answer · Private' : 'Extractive summary · Private') :
                 turn.answer_origin === 'gemini_extractive' ? 'Gemini summary · Verified excerpts' :
                 turn.answer_origin === 'gemini' ? (turn.tool === 'comparison' ? 'Gemini comparison' : 'Gemini summary') :
                 turn.model_calls > 0 ? 'Gemini answer' :

@@ -3,6 +3,7 @@ import re
 import unicodedata
 
 from app.rag.gemini import ProviderUnavailable
+from app.services.pdf_text import normalize_pdf_text, unreadable_text
 
 
 class GeminiContentBlocked(ProviderUnavailable):
@@ -12,9 +13,7 @@ class GeminiContentBlocked(ProviderUnavailable):
 
 
 def clean_outbound_text(text):
-    # PDF word wrapping may embed U+00AD within a word. Remove it from the
-    # exact text that will be screened and sent, including any obfuscated value.
-    return text.replace("\u00ad", "")
+    return normalize_pdf_text(text)
 
 
 SUSPECT = re.compile(
@@ -37,9 +36,7 @@ def screen_gemini_context(payload):
             normalized = unicodedata.normalize("NFKC", value)
             if SUSPECT.search(normalized):
                 raise GeminiContentBlocked("restricted")
-            if (any(unicodedata.category(char) in {"Cf", "Cs", "Co", "Cn"} or
-                    (unicodedata.category(char) == "Cc" and char not in "\n\r\t")
-                    for char in normalized) or "\ufffd" in normalized):
+            if unreadable_text(normalized):
                 raise GeminiContentBlocked("unreadable")
         elif isinstance(value, (list, tuple)):
             for item in value:

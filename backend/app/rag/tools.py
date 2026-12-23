@@ -5,6 +5,7 @@ from collections import Counter
 from time import perf_counter
 
 from app.rag.gemini import ProviderUnavailable
+from app.rag.outbound_screen import clean_outbound_text, screen_gemini_context
 from app.rag.retrieval import IDENTIFIER, budgeted, intent, table_cells, words
 from app.rag.summary_sources import INLINE_SOURCE, offset_source
 from app.schemas.workspace import Answer, Citation
@@ -14,7 +15,7 @@ SUMMARY_SCOPE = re.compile(
     r"\b(?:chapter|section)\s+(\d+(?:\.\d+)*(?![\w]|\.\d)|[^\W\d_]+(?:[ -][\w]+)*?)(?=\s*(?:[?.!,:]|$|\bin detail\b)|\b(?<=\d))", re.I
 )
 SUMMARY_REQUEST = re.compile(
-    r"\b(?:key takeaways|important points|study notes|entire document|"
+    r"\b(?:key takeaways|important points|(?:study|exam(?: preparation)?|revision) notes|entire document|"
     r"explain (?:this |the |these |my |selected )?(?:pdfs?|documents?|chapter\b|section\b))\b",
     re.I,
 )
@@ -44,24 +45,50 @@ def select_tool(request):
     return "search"
 
 
+def comparison_subjects(request, documents):
+    if len(documents) != 1:
+        return []
+    if not re.search(r"\b(compare|contrast|difference|differences|similarities)\b", request.question, re.I):
+        return []
+    terms = list({value.casefold(): value for value in IDENTIFIER.findall(request.question)}.values())
+    return terms if len(terms) == 2 else []
+
+
 def action_plan(engine, request, documents, tool, progress=None, cancelled=None):
     from app.services.workspace import INSUFFICIENT
 
     started = perf_counter()
     records = [(doc.info, chunk) for doc in documents for chunk in doc.index.chunks]
-    if not records or (tool == "comparison" and len(documents) < 2):
+    subjects = comparison_subjects(request, documents) if tool == "comparison" else []
+    if not records or (tool == "comparison" and len(documents) < 2 and not subjects):
         answer = "Select at least two PDFs to compare." if records and tool == "comparison" else INSUFFICIENT
         return Answer(answer=answer, citations=[], tool=tool, support="insufficient",
                       retrieval_ms=0, generation_ms=0)
     if tool in {"questions", "keywords"}:
+        if tool == "questions" and re.search(r"\b(?:with answers|and answers|q\s*&\s*a)\b", request.question, re.I):
+            from app.rag.extractive_summary import study_questions
+
+            return study_questions(summary_scope(request, records), request)
         return concepts(records, request, tool)
 
     if tool == "comparison":
-        contexts, partial = comparison_context(engine, request, documents)
+        contexts, partial = comparison_context(engine, request, documents, summary_scope(request, records))
         batches = [contexts]
     else:
         records = summary_scope(request, records)
         batches, partial = summary_batches(engine.settings, records)
+        if engine.settings.hosted and (len(batches) > 1 or partial):
+            from app.rag.extractive_summary import record_sample
+
+            # Check the entire requested scope before sampling. A shorter
+            # request cannot make restricted evidence eligible for Gemini.
+            for _, chunk in records:
+                if cancelled and cancelled():
+                    break
+                screen_gemini_context(clean_outbound_text(chunk.text))
+            selected, _ = record_sample(engine.settings, records)
+            batches = [selected]
+            partial = True
     partial |= has_missing_ocr(documents, request)
 
     retrieval_ms = (perf_counter() - started) * 1000
@@ -87,6 +114,8 @@ def action_plan(engine, request, documents, tool, progress=None, cancelled=None)
             "criteria": request.criteria,
             "context_truncated": partial,
         }
+        if subjects:
+            payload["comparison_subjects"] = subjects
         try:
             answer = engine.generate_verified(payload, batch, allow_retry=len(batches) == 1,
                                               deadline=started + engine.settings.agent_timeout_seconds,
@@ -114,7 +143,7 @@ def action_plan(engine, request, documents, tool, progress=None, cancelled=None)
         citations.extend(answer.citations)
     unique = list({(item.document_id, item.page, item.excerpt): item for item in citations}.values())
     final = "\n\n".join(sections) if sections else INSUFFICIENT
-    if sections and tool == "comparison":
+    if sections and tool == "comparison" and not subjects:
         legend = list({doc.id: doc.name for doc, _ in contexts}.values())
         final += "\n\n" + "\n".join(f"- Document {chr(65 + i)}: {name}" for i, name in enumerate(legend))
     if sections and partial:
@@ -177,6 +206,19 @@ def summary_batches(settings, records):
 
 def comparison_context(engine, request, documents, records=None):
     from app.rag.retrieval import retrieve
+
+    subjects = comparison_subjects(request, documents)
+    if subjects:
+        allowed = None if records is None else {chunk for _, chunk in records}
+        lanes = []
+        for subject in subjects:
+            found = retrieve(engine.settings, engine._embed, f"Explain {subject}.", [], documents)
+            exact = re.compile(rf"\b{re.escape(subject)}\b", re.I)
+            lanes.append([(doc, chunk) for doc, chunk in found.hits
+                          if (allowed is None or chunk in allowed) and exact.search(chunk.text)][:5])
+        balanced = [lane[i] for i in range(max(map(len, lanes), default=0)) for lane in lanes if i < len(lane)]
+        selected, clipped = budgeted(engine.settings, balanced, range(len(balanced)))
+        return selected, clipped or not all(lanes)
 
     criteria = request.criteria.strip()
     if not criteria:

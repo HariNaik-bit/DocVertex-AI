@@ -7,11 +7,12 @@ from app.rag.function_encoder import SentenceEncoder
 from app.rag.index import Chunk
 from app.rag.retrieval import IDENTIFIER, NUMBERED_LINE, catalog_table_item, retrieve, table_cells, topic_words
 from app.rag.tools import action_plan, select_tool
-from app.rag.extractive_summary import summarize_locally, summary_from_verified_quotes
+from app.rag.extractive_summary import explain_locally, summarize_locally, summary_from_verified_quotes
 from app.rag.summary_sources import INLINE_SOURCE, source_marker
 from app.rag.verification import assess, numeric_claims
 from app.rag.gemini import GeminiBudgetExceeded, GeminiGenerator, ProviderUnavailable
 from app.rag.outbound_screen import GeminiContentBlocked, clean_outbound_text, screen_gemini_context
+from app.services.pdf_text import original_pdf_quote
 from app.services.workspace_errors import DocumentLimit, DuplicateDocument, IndexUnavailable
 from app.schemas.workspace import Answer, AskRequest, Citation, DocumentInfo
 
@@ -21,7 +22,7 @@ INSUFFICIENT = "I couldn't find sufficient information in the uploaded documents
 PROVIDER_NOTICES = {
     "off": "Gemini is off for this request.",
     "restricted": "Gemini was skipped because the request may contain restricted information.",
-    "unreadable": "Gemini was skipped because some text could not be safely read.",
+    "unreadable": "Gemini was skipped because some extracted characters could not be safely read.",
     "screening_error": "Gemini was skipped because the safety check could not validate this request.",
     "quota": "The shared Gemini allowance is temporarily exhausted.",
     "unavailable": "Gemini is temporarily unavailable.",
@@ -96,6 +97,17 @@ class RagEngine:
             return self._catalog_answer(request, found, retrieval_ms)
         citations = [Citation(document_id=doc.id, document_name=doc.name, page=chunk.page, excerpt=chunk.text)
                      for doc, chunk in hits]
+        if explanation := explain_locally(request, hits):
+            message, inline_sources, partial = explanation
+            if not inline_sources:
+                return Answer(answer=f"{reason}\n\n{message}", citations=[], tool="search",
+                              retrieval_ms=retrieval_ms, generation_ms=0, provider_status=provider_status,
+                              support="insufficient", retrieved_chunks=len(hits))
+            unique = {(item.document_id, item.page, item.excerpt): item for item in [*inline_sources, *citations]}
+            return Answer(answer=f"{reason}\n\n{message}", citations=list(unique.values()),
+                          inline_sources=inline_sources, tool="search", answer_origin="extractive",
+                          retrieval_ms=retrieval_ms, generation_ms=0, provider_status=provider_status,
+                          support="partial" if partial else "supported", retrieved_chunks=len(hits))
         message = "Open the cited passages below for relevant search results." if citations else INSUFFICIENT
         if len({source.document_id for source in citations}) > 1:
             message += " Each passage is labeled with its source so you can check differing details."
@@ -312,13 +324,9 @@ def verified_citations(evidence, hits: list[tuple[DocumentInfo, Chunk]], *, answ
         text = " ".join(chunk.text.split())
         if len(quote) < 12:
             return []
-        if quote not in text:
-            stripped = clean_outbound_text(text)
-            start = stripped.find(quote)
-            if "\u00ad" not in text or start < 0:
-                return []
-            positions = [index for index, char in enumerate(text) if char != "\u00ad"]
-            quote = text[positions[start]:positions[start + len(quote) - 1] + 1]
+        quote = original_pdf_quote(text, quote)
+        if quote is None:
+            return []
         # A table chunk is one row. Retain its key when the provider quotes only a cell.
         # Prose can extend to an immediately following explicit identifier in the same chunk.
         missing_ids = {value.casefold() for value in IDENTIFIER.findall(answer)} - {

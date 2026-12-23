@@ -9,6 +9,7 @@ on:
       - codex/docvertex-ai-conversation-workspace
       - codex/docvertex-ai-monochrome
       - codex/docvertex-ai-summary-quality
+      - codex/docvertex-ai-technical-pdf
 permissions:
   contents: read
 jobs:
