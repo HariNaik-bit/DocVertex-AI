@@ -158,3 +158,21 @@ def test_study_questions_include_complete_cited_source_answers():
     assert "forwarding rules?" in result.answer.lower()
     assert {source.page for source in result.inline_sources} == {1, 2}
     assert any("picks the next hop" in source.excerpt for source in result.citations)
+
+
+def test_focused_explanation_prefers_the_mechanism_over_a_generic_match():
+    from app.rag.extractive_summary import explain_locally
+
+    doc = fixture_document([
+        Chunk(1, "Some hosts use static IP addresses for the local network."),
+        Chunk(2, "An IP datagram is fragmented when it exceeds the outgoing limit."),
+        Chunk(3, "An IP address identifies a device within a network."),
+    ])
+    result = explain_locally(AskRequest(question="Explain IP fragmentation."), [
+        (doc.info, chunk) for chunk in doc.index.chunks
+    ])
+    assert result is not None
+    text, sources, _ = result
+    assert "datagram is fragmented" in text
+    assert "static IP addresses" not in text
+    assert {source.page for source in sources} == {2}

@@ -1,5 +1,5 @@
 """Select verbatim PDF excerpts without running a second model."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 import re
 from time import perf_counter
 
