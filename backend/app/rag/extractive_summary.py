@@ -58,12 +58,17 @@ def record_sample(settings, records):
 MAJOR_HEADING = re.compile(r"^(\d+)\.(\d+)(?:\.\d+)*\s+[A-Za-z].{1,105}$")
 LIST_PREFIX = re.compile(r"^\s*(?:(?:[•●▪‣–\uf0b7]|o(?=\s+[A-Z]))\s+|\d{1,4}[.)](?:\s+|(?=[A-Z])))")
 ABBREVIATION = re.compile(r"\b(?:e\.g|i\.e|etc|fig|vs|mr|dr|no)\.$", re.I)
+SENTENCE_BREAK = re.compile(
+    r"(?<=[.!?])(?:\s+(?=[A-Z0-9])|(?=(?:The|This|These|Those|It|They|A|An|When|If|Host|Network|Only|So)\s))"
+)
 REFERENCE = re.compile(
     r"^(?:(?:in|from|see|refer to|as shown in)\b.{0,35}\b(?:figure|diagram|table|above|below)\b|"
     r"(?:this is because|this means|these headers|therefore|similarly|for example|because|"
     r"the following (?:figure|diagram|table)|this (?:technique|algorithm|protocol|approach|method)|"
-    r"it)\b)"
-    r"|\b(?:figure|diagram|table)\b.{0,16}\b(?:below|above|represents|depicts)\b",
+    r"this (?:number|value|field)|it)\b)"
+    r"|\b(?:figure|diagram|table)\b.{0,16}\b(?:below|above|represents|depicts)\b"
+    r"|\b(?:above|below) (?:header|list|table|diagram)\b"
+    r"|\b(?:the following information|the following parameters|as shown below)\s*[.!?]?$",
     re.I,
 )
 DEFINITION = re.compile(r"\b(?:is|are|uses?|provides?|controls?|calculates?|finds?|selects?|"
@@ -95,7 +100,7 @@ def section_map(records):
 
 
 def complete_sentences(body):
-    fragments = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])", body)
+    fragments = SENTENCE_BREAK.split(body)
     sentences = []
     for fragment in fragments:
         if sentences and ABBREVIATION.search(sentences[-1]):
@@ -173,7 +178,7 @@ def choose(choices, inline_sources, count, focus=""):
         def rank(item):
             citation, heading, _ = item
             terms = topic_words(citation.excerpt)
-            lead = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])", citation.excerpt, maxsplit=1)[0]
+            lead = SENTENCE_BREAK.split(citation.excerpt, maxsplit=1)[0]
             return (len(terms & (focus_words - used_terms)), len(topic_words(lead) & focus_words), len(terms & focus_words),
                     bool(DEFINITION.search(citation.excerpt)), (citation.document_id, citation.page) not in selected_pages,
                     bool(terms & topic_words(heading)), min(len(terms), 25))
@@ -327,7 +332,9 @@ def study_questions(records, request):
             break
         excerpt = choose(available, inline_sources, 1, title)
         if excerpt:
-            label = re.sub(r"^\d+(?:\.\d+)+\s+", "", title).strip(" :.-")
+            cited_topic = next((section for source, section, _ in available
+                                if source == inline_sources[-1] and section), title)
+            label = re.sub(r"^\d+(?:\.\d+)+\s+", "", cited_topic).strip(" :.-")
             pairs.append(f"#### What does the PDF explain about {markdown_literal(normalize_pdf_text(label))}?\n\n" + excerpt[0])
     if not pairs:
         selections = choose(samples, inline_sources, min(3, request.question_count))

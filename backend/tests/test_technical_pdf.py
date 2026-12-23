@@ -176,3 +176,17 @@ def test_focused_explanation_prefers_the_mechanism_over_a_generic_match():
     assert "datagram is fragmented" in text
     assert "static IP addresses" not in text
     assert {source.page for source in sources} == {2}
+
+
+def test_standalone_passages_exclude_promised_details_and_unbound_references():
+    from app.rag.extractive_summary import candidate_passages
+
+    doc = fixture_document([
+        Chunk(1, "The fixed header contains the following information. "
+                 "The router selects a configured next hop.This number is useful during reassembly. "
+                 "Only the first revision uses the above header."),
+    ])
+    candidates = candidate_passages([(doc.info, doc.index.chunks[0])])
+    assert [source.excerpt for source, _, _ in candidates] == [
+        "The router selects a configured next hop."
+    ]
